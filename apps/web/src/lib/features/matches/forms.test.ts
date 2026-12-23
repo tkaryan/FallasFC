@@ -1,0 +1,32 @@
+import { describe, expect, test } from 'bun:test'
+import { matchFormSchema, toMatchValues } from './forms'
+
+const filled = {
+  ...toMatchValues(),
+  name: 'Jueves',
+  startsAt: '2026-01-08T20:00',
+  endsAt: '2026-01-08T21:00',
+  venueName: 'Cancha',
+  reservationCost: '80',
+  pricePerPerson: '8.50',
+}
+
+describe('match form', () => {
+  test('reads Lima time and sends UTC', () => {
+    expect(matchFormSchema.parse(filled)).toMatchObject({
+      startsAt: '2026-01-09T01:00:00.000Z',
+      venueUrl: null,
+      paymentAccountId: null,
+      maxParticipants: 14,
+      guestLimit: undefined,
+    })
+  })
+
+  test('rejects an end before the start', () => {
+    expect(matchFormSchema.safeParse({ ...filled, endsAt: '2026-01-08T19:00' }).success).toBe(false)
+  })
+
+  test.each(['', '-1', '1.234', 'gratis'])('rejects %p as price', (pricePerPerson) => {
+    expect(matchFormSchema.safeParse({ ...filled, pricePerPerson }).success).toBe(false)
+  })
+})

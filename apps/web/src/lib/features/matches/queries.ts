@@ -1,0 +1,87 @@
+import { api } from '#lib/api/client.js'
+import { expectSuccess, readResponse } from '#lib/api/response.js'
+import {
+  invitationPreviewSchema,
+  invitationSchema,
+  matchSchema,
+  matchSummaryListSchema,
+  participantListSchema,
+  type CreateMatch,
+  type UpdateMatch,
+} from '@fallas-fc/contracts'
+import { createQuery } from '@tanstack/svelte-query'
+
+export const matchKeys = {
+  all: ['matches'] as const,
+  mine: ['matches', 'mine'] as const,
+  team: (teamId: string) => ['matches', 'team', teamId] as const,
+  one: (matchId: string) => ['matches', matchId] as const,
+  participants: (matchId: string) => ['matches', matchId, 'participants'] as const,
+}
+
+const one = api.matches[':matchId']
+
+export const createMyMatchesQuery = () =>
+  createQuery(() => ({
+    queryKey: matchKeys.mine,
+    queryFn: async () => readResponse(await api.me.matches.$get(), matchSummaryListSchema),
+  }))
+
+export const createTeamMatchesQuery = (teamId: () => string) =>
+  createQuery(() => ({
+    queryKey: matchKeys.team(teamId()),
+    queryFn: async () =>
+      readResponse(
+        await api.teams[':teamId'].matches.$get({ param: { teamId: teamId() } }),
+        matchSummaryListSchema,
+      ),
+  }))
+
+export const createMatchQuery = (matchId: () => string) =>
+  createQuery(() => ({
+    queryKey: matchKeys.one(matchId()),
+    queryFn: async () =>
+      readResponse(await one.$get({ param: { matchId: matchId() } }), matchSchema),
+  }))
+
+export const createParticipantsQuery = (matchId: () => string) =>
+  createQuery(() => ({
+    queryKey: matchKeys.participants(matchId()),
+    queryFn: async () =>
+      readResponse(
+        await one.participants.$get({ param: { matchId: matchId() } }),
+        participantListSchema,
+      ),
+  }))
+
+export const createMatch = async (teamId: string, values: CreateMatch) =>
+  readResponse(
+    await api.teams[':teamId'].matches.$post({ param: { teamId }, json: values }),
+    matchSchema,
+  )
+
+export const updateMatch = async (matchId: string, changes: UpdateMatch) =>
+  readResponse(await one.$patch({ param: { matchId }, json: changes }), matchSchema)
+
+export const joinMatch = async (matchId: string) =>
+  readResponse(await one.join.$post({ param: { matchId } }), matchSchema)
+
+export const leaveMatch = async (matchId: string) =>
+  readResponse(await one.leave.$post({ param: { matchId } }), matchSchema)
+
+export const addGuest = async (matchId: string, fullName: string) =>
+  readResponse(await one.guests.$post({ param: { matchId }, json: { fullName } }), matchSchema)
+
+export const removeParticipant = async (matchId: string, participantId: string) =>
+  expectSuccess(
+    await one.participants[':participantId'].$delete({ param: { matchId, participantId } }),
+  )
+
+export const createInvitation = async (matchId: string) =>
+  readResponse(await one.invitations.$post({ param: { matchId } }), invitationSchema)
+
+export const previewInvitation = async (token: string) =>
+  readResponse(await api.invitations.preview.$post({ json: { token } }), invitationPreviewSchema)
+
+export const acceptInvitation = async (token: string) =>
+  readResponse(await api.invitations.accept.$post({ json: { token } }), matchSchema)

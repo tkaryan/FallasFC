@@ -8,6 +8,7 @@ import {
   createProfileRepository,
   createProfileService,
 } from './modules/players'
+import { createMatchRepository, createMatchService } from './modules/matches'
 import {
   createMemberRepository,
   createMemberService,
@@ -20,6 +21,11 @@ const database = createDatabase(env.DATABASE_URL)
 
 const app = createApp({
   healthService: createHealthService(createHealthRepository(database)),
+  matchService: createMatchService({
+    matches: createMatchRepository(database),
+    teams: createTeamRepository(database),
+    paymentAccounts: createPaymentAccountRepository(database),
+  }),
   memberService: createMemberService(createMemberRepository(database)),
   paymentAccountRepository: createPaymentAccountRepository(database),
   playerRepository: createPlayerRepository(database),

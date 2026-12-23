@@ -1,0 +1,372 @@
+import type {
+  CreateMatch,
+  Invitation,
+  InvitationPreview,
+  Match,
+  MatchSummary,
+  Participant,
+  TeamRole,
+  UpdateMatch,
+} from '@fallas-fc/contracts'
+import { ApiException } from '../../../shared/api-exception'
+import type { PaymentAccountRepository, TeamRepository } from '../../teams'
+import type {
+  LockedMatch,
+  MatchRecord,
+  MatchRepository,
+  MatchValues,
+  ParticipantRecord,
+} from '../repositories/match.repository'
+import {
+  canChangeStatus,
+  isActive,
+  isOver,
+  rebalance,
+  seatedCount,
+  statusForNewcomer,
+} from './match-rules'
+
+export interface Viewer {
+  userId: string
+  playerId: string
+}
+
+export interface MatchService {
+  create(teamId: string, viewer: Viewer, values: CreateMatch): Promise<Match>
+  listForTeam(teamId: string, role: TeamRole): Promise<MatchSummary[]>
+  listForPlayer(viewer: Viewer): Promise<MatchSummary[]>
+  get(matchId: string, viewer: Viewer): Promise<Match>
+  update(matchId: string, viewer: Viewer, changes: UpdateMatch): Promise<Match>
+  participants(matchId: string, viewer: Viewer): Promise<Participant[]>
+  join(matchId: string, viewer: Viewer): Promise<Match>
+  leave(matchId: string, viewer: Viewer): Promise<Match>
+  addGuest(matchId: string, viewer: Viewer, fullName: string): Promise<Match>
+  removeParticipant(matchId: string, participantId: string, viewer: Viewer): Promise<void>
+  invite(matchId: string, viewer: Viewer): Promise<Invitation>
+  previewInvitation(token: string): Promise<InvitationPreview>
+  acceptInvitation(token: string, viewer: Viewer): Promise<Match>
+}
+
+export interface MatchServiceDependencies {
+  matches: MatchRepository
+  teams: Pick<TeamRepository, 'findForMember' | 'findSettings'>
+  paymentAccounts: Pick<PaymentAccountRepository, 'listActive'>
+  now?: () => Date
+}
+
+const fail = (status: 403 | 404 | 409, code: string, message: string) =>
+  new ApiException(status, code, message)
+const matchNotFound = () => fail(404, 'MATCH_NOT_FOUND', 'No encontramos este partido.')
+const invalidInvitation = () =>
+  fail(404, 'INVITATION_INVALID', 'La invitación ya no está disponible.')
+
+export function createMatchService({
+  matches,
+  teams,
+  paymentAccounts,
+  now = () => new Date(),
+}: MatchServiceDependencies): MatchService {
+  const hasStarted = (match: MatchRecord) => match.startsAt <= now()
+
+  const roleIn = async (teamId: string, userId: string) =>
+    (await teams.findForMember(teamId, userId))?.role ?? null
+
+  /** Members see their team's matches; anyone else only those they are signed up for. */
+  async function access(matchId: string, viewer: Viewer) {
+    const match = await matches.find(matchId)
+    if (!match) throw matchNotFound()
+    const [role, participants] = await Promise.all([
+      roleIn(match.teamId, viewer.userId),
+      matches.participants(matchId),
+    ])
+    const own = participants.find((p) => p.playerId === viewer.playerId && isActive(p))
+    const canManage = role === 'OWNER' || role === 'ADMIN'
+    if ((!role && !own) || (match.status === 'DRAFT' && !canManage)) throw matchNotFound()
+    return { match, participants, role, own, canManage }
+  }
+
+  async function locked<T>(matchId: string, work: (match: LockedMatch) => Promise<T>) {
+    const result = await matches.locked(matchId, async (lockedMatch) => ({
+      value: await work(lockedMatch),
+    }))
+    if (!result) throw matchNotFound()
+    return result.value
+  }
+
+  async function get(matchId: string, viewer: Viewer): Promise<Match> {
+    const { match, participants, role, own, canManage } = await access(matchId, viewer)
+    const recipient = match.paymentAccountId
+      ? await matches.recipient(match.paymentAccountId)
+      : null
+    return {
+      ...match,
+      startsAt: match.startsAt.toISOString(),
+      endsAt: match.endsAt.toISOString(),
+      confirmedCount: seatedCount(participants),
+      recipient,
+      viewer: {
+        canManage,
+        isMember: role !== null,
+        status: own?.status ?? null,
+        guestsUsed: guestsOf(participants, viewer.playerId),
+      },
+    }
+  }
+
+  const guestsOf = (participants: ParticipantRecord[], playerId: string) =>
+    participants.filter((p) => p.invitedById === playerId && isActive(p)).length
+
+  function ensureAcceptsPlayers(match: MatchRecord) {
+    const open = match.status === 'OPEN' || match.status === 'FULL'
+    if (!open || hasStarted(match)) {
+      throw fail(409, 'MATCH_NOT_OPEN', 'Este partido no está recibiendo inscripciones.')
+    }
+  }
+
+  function seatFor(lockedMatch: LockedMatch) {
+    const status = statusForNewcomer(lockedMatch)
+    if (!status) throw fail(409, 'MATCH_FULL', 'Ya no quedan cupos.')
+    return status
+  }
+
+  function ensureGuestRoom({ match, participants }: LockedMatch, inviterId: string) {
+    if (guestsOf(participants, inviterId) >= match.guestLimit) {
+      throw fail(409, 'GUEST_LIMIT', `El límite es de ${match.guestLimit} invitados por jugador.`)
+    }
+  }
+
+  async function ensureAccount(teamId: string, accountId: string | null | undefined) {
+    if (!accountId) return
+    const accounts = await paymentAccounts.listActive(teamId)
+    if (!accounts.some((account) => account.id === accountId)) {
+      throw fail(404, 'ACCOUNT_NOT_FOUND', 'No encontramos esta cuenta.')
+    }
+  }
+
+  function ensureSchedule(startsAt: Date, endsAt: Date) {
+    if (endsAt <= startsAt) {
+      throw fail(409, 'INVALID_SCHEDULE', 'El partido debe terminar después de empezar.')
+    }
+  }
+
+  async function findUsableInvitation(token: string) {
+    const invitation = await matches.findInvitation(token)
+    if (!invitation || invitation.revokedAt || invitation.expiresAt <= now()) {
+      throw invalidInvitation()
+    }
+    const match = await matches.find(invitation.matchId)
+    // Whoever left the team can no longer bring people in.
+    if (!match || !invitation.inviterUserId) throw invalidInvitation()
+    if (!(await roleIn(match.teamId, invitation.inviterUserId))) throw invalidInvitation()
+    return { invitation, match }
+  }
+
+  return {
+    async create(teamId, viewer, values) {
+      const startsAt = new Date(values.startsAt)
+      const endsAt = new Date(values.endsAt)
+      ensureSchedule(startsAt, endsAt)
+      await ensureAccount(teamId, values.paymentAccountId)
+      const settings = await teams.findSettings(teamId)
+      if (!settings) throw new Error('The team has no settings')
+
+      const matchId = await matches.create({
+        teamId,
+        organizerId: viewer.playerId,
+        name: values.name,
+        startsAt,
+        endsAt,
+        venueName: values.venueName,
+        venueUrl: values.venueUrl ?? null,
+        reservationCost: values.reservationCost,
+        pricePerPerson: values.pricePerPerson,
+        maxParticipants: values.maxParticipants,
+        guestLimit: values.guestLimit ?? settings.defaultGuestLimit,
+        waitlistEnabled: values.waitlistEnabled ?? true,
+        paymentAccountId: values.paymentAccountId ?? null,
+        paymentValidationMode: settings.paymentValidationMode,
+      })
+      return get(matchId, viewer)
+    },
+
+    listForTeam: (teamId, role) => matches.listForTeam(teamId, role !== 'MEMBER'),
+
+    listForPlayer: (viewer) => matches.listForPlayer(viewer.playerId, now()),
+
+    get,
+
+    async update(matchId, viewer, { status, startsAt, endsAt, ...values }) {
+      const { match, canManage } = await access(matchId, viewer)
+      if (!canManage) throw fail(403, 'FORBIDDEN', 'Solo un administrador puede hacer esto.')
+      await ensureAccount(match.teamId, values.paymentAccountId)
+
+      await locked(matchId, async (lockedMatch) => {
+        const current = lockedMatch.match
+        if (isOver(current.status)) {
+          throw fail(409, 'MATCH_OVER', 'Un partido terminado o cancelado no se puede cambiar.')
+        }
+        // Zod leaves absent fields out, so only what was sent is here.
+        const changes = { ...values } as Partial<MatchValues>
+        if (startsAt) changes.startsAt = new Date(startsAt)
+        if (endsAt) changes.endsAt = new Date(endsAt)
+        const next = { ...current, ...changes }
+        ensureSchedule(next.startsAt, next.endsAt)
+        if (next.maxParticipants < seatedCount(lockedMatch.participants)) {
+          throw fail(409, 'CAPACITY_TOO_LOW', 'Ya hay más jugadores confirmados que ese cupo.')
+        }
+
+        if (status && status !== current.status) {
+          if (!canChangeStatus(current.status, status)) {
+            throw fail(409, 'INVALID_STATUS', 'El partido no puede pasar a ese estado.')
+          }
+          if (status === 'OPEN' && next.startsAt <= now()) {
+            throw fail(409, 'MATCH_IN_THE_PAST', 'Cambia la fecha antes de publicar el partido.')
+          }
+          changes.status = status
+        }
+        if (Object.keys(changes).length > 0) await lockedMatch.update(changes)
+        await rebalance(lockedMatch)
+      })
+      return get(matchId, viewer)
+    },
+
+    async participants(matchId, viewer) {
+      const { match, participants, canManage } = await access(matchId, viewer)
+      return participants.filter(isActive).map((p) => ({
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        invitedByName: p.invitedByName,
+        isSelf: p.playerId === viewer.playerId,
+        canRemove:
+          !isOver(match.status) &&
+          p.playerId !== viewer.playerId &&
+          (canManage || p.invitedById === viewer.playerId),
+      }))
+    },
+
+    async join(matchId, viewer) {
+      const { role } = await access(matchId, viewer)
+      // Outsiders only get in through an invitation.
+      if (!role) throw fail(403, 'FORBIDDEN', 'Necesitas una invitación para inscribirte.')
+
+      await locked(matchId, async (lockedMatch) => {
+        ensureAcceptsPlayers(lockedMatch.match)
+        const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
+        if (own && isActive(own)) return
+        await lockedMatch.join(viewer.playerId, null, seatFor(lockedMatch))
+        await rebalance(lockedMatch)
+      })
+      return get(matchId, viewer)
+    },
+
+    async leave(matchId, viewer) {
+      const { match, role } = await access(matchId, viewer)
+      await locked(matchId, async (lockedMatch) => {
+        const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
+        if (!own || !isActive(own)) return
+        if (isOver(lockedMatch.match.status) || hasStarted(lockedMatch.match)) {
+          throw fail(409, 'MATCH_STARTED', 'Ya no puedes salir de este partido.')
+        }
+        // Guests without an account cannot stay on their own.
+        const leaving = lockedMatch.participants.filter(
+          (p) =>
+            isActive(p) &&
+            (p.id === own.id || (p.invitedById === viewer.playerId && !p.hasAccount)),
+        )
+        for (const participant of leaving) {
+          await lockedMatch.setStatus(participant.id, 'CANCELLED')
+        }
+        await rebalance(lockedMatch)
+      })
+      // An outsider who leaves can no longer read the match.
+      if (role) return get(matchId, viewer)
+      return {
+        ...match,
+        startsAt: match.startsAt.toISOString(),
+        endsAt: match.endsAt.toISOString(),
+        confirmedCount: 0,
+        recipient: null,
+        viewer: { canManage: false, isMember: false, status: null, guestsUsed: 0 },
+      }
+    },
+
+    async addGuest(matchId, viewer, fullName) {
+      const { role } = await access(matchId, viewer)
+      if (!role) throw fail(403, 'FORBIDDEN', 'Solo los integrantes pueden llevar invitados.')
+
+      await locked(matchId, async (lockedMatch) => {
+        ensureAcceptsPlayers(lockedMatch.match)
+        ensureGuestRoom(lockedMatch, viewer.playerId)
+        await lockedMatch.addGuest(fullName, viewer.playerId, seatFor(lockedMatch))
+        await rebalance(lockedMatch)
+      })
+      return get(matchId, viewer)
+    },
+
+    async removeParticipant(matchId, participantId, viewer) {
+      const { canManage } = await access(matchId, viewer)
+      await locked(matchId, async (lockedMatch) => {
+        const target = lockedMatch.participants.find((p) => p.id === participantId)
+        if (!target || !isActive(target)) {
+          throw fail(404, 'PARTICIPANT_NOT_FOUND', 'No encontramos a este participante.')
+        }
+        if (!canManage && target.invitedById !== viewer.playerId) {
+          throw fail(403, 'FORBIDDEN', 'No tienes permiso para quitar a este participante.')
+        }
+        if (isOver(lockedMatch.match.status)) {
+          throw fail(409, 'MATCH_OVER', 'Un partido terminado o cancelado no se puede cambiar.')
+        }
+        await lockedMatch.setStatus(participantId, 'CANCELLED')
+        await rebalance(lockedMatch)
+      })
+    },
+
+    async invite(matchId, viewer) {
+      const { match, role } = await access(matchId, viewer)
+      if (!role) throw fail(403, 'FORBIDDEN', 'Solo los integrantes pueden invitar.')
+      ensureAcceptsPlayers(match)
+
+      const bytes = crypto.getRandomValues(new Uint8Array(32))
+      const token = Buffer.from(bytes).toString('base64url')
+      await matches.createInvitation({
+        matchId,
+        createdById: viewer.playerId,
+        token,
+        expiresAt: match.startsAt,
+      })
+      return { token, expiresAt: match.startsAt.toISOString() }
+    },
+
+    async previewInvitation(token) {
+      const { invitation, match } = await findUsableInvitation(token)
+      return {
+        matchId: match.id,
+        matchName: match.name,
+        teamName: match.teamName,
+        inviterName: invitation.inviterName,
+        startsAt: match.startsAt.toISOString(),
+        venueName: match.venueName,
+        pricePerPerson: match.pricePerPerson,
+        currency: match.currency,
+      }
+    },
+
+    async acceptInvitation(token, viewer) {
+      const { invitation, match } = await findUsableInvitation(token)
+      const isMember = (await roleIn(match.teamId, viewer.userId)) !== null
+
+      await locked(match.id, async (lockedMatch) => {
+        ensureAcceptsPlayers(lockedMatch.match)
+        const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
+        if (own && isActive(own)) return
+        // Members sign up on their own; anyone else counts as the inviter's guest.
+        const invitedById = isMember ? null : invitation.createdById
+        if (invitedById) ensureGuestRoom(lockedMatch, invitedById)
+        await lockedMatch.join(viewer.playerId, invitedById, seatFor(lockedMatch))
+        await rebalance(lockedMatch)
+      })
+      return get(match.id, viewer)
+    },
+  }
+}

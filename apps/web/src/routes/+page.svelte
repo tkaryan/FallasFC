@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
   import { session } from '#lib/features/auth/index.js'
+  import { MyMatches, PendingInvitation } from '#lib/features/matches/index.js'
   import { ProfileGreeting } from '#lib/features/profile/index.js'
   import { MyTeams } from '#lib/features/teams/index.js'
 </script>
@@ -11,7 +12,9 @@
 </svelte:head>
 
 {#if session.status === 'authenticated'}
+  <PendingInvitation />
   <ProfileGreeting />
+  <MyMatches />
   <MyTeams />
 {:else}
   <h1 class="text-3xl font-bold">Tu pichanga, organizada</h1>

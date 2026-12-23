@@ -1,0 +1,257 @@
+import type { MatchStatus, TeamRole } from '@fallas-fc/contracts'
+import { describe, expect, test } from 'bun:test'
+import type {
+  LockedMatch,
+  MatchRecord,
+  MatchRepository,
+  ParticipantRecord,
+} from '../repositories/match.repository'
+import { createMatchService, type Viewer } from './match.service'
+
+const NOW = new Date('2026-01-01T12:00:00Z')
+const person = (name: string): Viewer => ({ userId: `user-${name}`, playerId: name })
+const admin = person('admin')
+const ana = person('ana')
+const beto = person('beto')
+const carla = person('carla')
+const outsider = person('outsider')
+const roles: Record<string, TeamRole> = {
+  'user-admin': 'ADMIN',
+  'user-ana': 'MEMBER',
+  'user-beto': 'MEMBER',
+  'user-carla': 'MEMBER',
+}
+
+function setup(overrides: Partial<MatchRecord> = {}) {
+  const match: MatchRecord = {
+    id: 'match',
+    teamId: 'team',
+    teamName: 'Fallas',
+    name: 'Jueves',
+    status: 'OPEN',
+    startsAt: new Date('2026-01-08T20:00:00Z'),
+    endsAt: new Date('2026-01-08T21:00:00Z'),
+    venueName: 'Cancha',
+    venueUrl: null,
+    currency: 'PEN',
+    reservationCost: '80.00',
+    pricePerPerson: '8.00',
+    maxParticipants: 2,
+    guestLimit: 1,
+    waitlistEnabled: true,
+    paymentAccountId: null,
+    ...overrides,
+  }
+  const participants: ParticipantRecord[] = []
+  let sequence = 0
+
+  const locked: LockedMatch = {
+    match,
+    participants,
+    update(changes) {
+      Object.assign(match, changes)
+      return Promise.resolve()
+    },
+    join(playerId, invitedById, status) {
+      const index = participants.findIndex((p) => p.playerId === playerId)
+      const [previous] = index >= 0 ? participants.splice(index, 1) : []
+      participants.push({
+        id: previous?.id ?? `p${++sequence}`,
+        playerId,
+        name: playerId,
+        invitedById,
+        invitedByName: invitedById,
+        hasAccount: !playerId.startsWith('guest:'),
+        status,
+        joinedAt: NOW,
+      })
+      return Promise.resolve()
+    },
+    addGuest(fullName, invitedById, status) {
+      return this.join(`guest:${fullName}`, invitedById, status)
+    },
+    setStatus(participantId, status) {
+      const found = participants.find((p) => p.id === participantId)
+      if (found) found.status = status
+      return Promise.resolve()
+    },
+  }
+
+  const tokens = new Map<string, { createdById: string; expiresAt: Date }>()
+  const repository: MatchRepository = {
+    create: () => Promise.resolve(match.id),
+    find: () => Promise.resolve({ ...match }),
+    participants: () => Promise.resolve(participants.map((p) => ({ ...p }))),
+    listForTeam: () => Promise.resolve([]),
+    listForPlayer: () => Promise.resolve([]),
+    recipient: () => Promise.resolve(null),
+    locked: (_, work) => work(locked),
+    createInvitation: ({ token, createdById, expiresAt }) => {
+      tokens.set(token, { createdById, expiresAt })
+      return Promise.resolve()
+    },
+    findInvitation: (token) => {
+      const found = tokens.get(token)
+      return Promise.resolve(
+        found
+          ? {
+              ...found,
+              matchId: match.id,
+              inviterName: found.createdById,
+              inviterUserId: `user-${found.createdById}`,
+              revokedAt: null,
+            }
+          : null,
+      )
+    },
+  }
+
+  const service = createMatchService({
+    matches: repository,
+    teams: {
+      findForMember: (_, userId) => {
+        const role = roles[userId]
+        return Promise.resolve(
+          role
+            ? {
+                id: 'team',
+                name: 'Fallas',
+                description: null,
+                primaryColor: null,
+                secondaryColor: null,
+                whatsappUrl: null,
+                role,
+              }
+            : null,
+        )
+      },
+      findSettings: () => Promise.resolve(null),
+    },
+    paymentAccounts: { listActive: () => Promise.resolve([]) },
+    now: () => NOW,
+  })
+
+  const statuses = () =>
+    Object.fromEntries(participants.map((p) => [p.playerId, p.status] as const))
+
+  return { service, match, participants, statuses }
+}
+
+const codeOf = (promise: Promise<unknown>) =>
+  promise.then(
+    () => 'OK',
+    (error: unknown) => (error as { code: string }).code,
+  )
+
+describe('seats', () => {
+  test('fills up, queues and promotes the oldest when someone leaves', async () => {
+    const { service, match, statuses } = setup()
+    await service.join('match', ana)
+    expect(match.status).toBe('OPEN')
+    await service.join('match', beto)
+    expect(match.status).toBe('FULL')
+    await service.join('match', carla)
+    await service.join('match', admin)
+    expect(statuses()).toMatchObject({ carla: 'WAITLISTED', admin: 'WAITLISTED' })
+
+    await service.leave('match', ana)
+    expect(statuses()).toMatchObject({ ana: 'CANCELLED', carla: 'CONFIRMED', admin: 'WAITLISTED' })
+    expect(match.status).toBe('FULL')
+  })
+
+  test('refuses newcomers when full and without waitlist', async () => {
+    const { service } = setup({ waitlistEnabled: false })
+    await service.join('match', ana)
+    await service.join('match', beto)
+    expect(await codeOf(service.join('match', carla))).toBe('MATCH_FULL')
+  })
+
+  test('joining twice keeps one seat', async () => {
+    const { service, participants } = setup()
+    await service.join('match', ana)
+    await service.join('match', ana)
+    expect(participants).toHaveLength(1)
+  })
+
+  test('raising the capacity promotes the waitlist; lowering it below is refused', async () => {
+    const { service, match, statuses } = setup()
+    for (const who of [ana, beto, carla]) await service.join('match', who)
+    expect(await codeOf(service.update('match', admin, { maxParticipants: 1 }))).toBe(
+      'CAPACITY_TOO_LOW',
+    )
+    await service.update('match', admin, { maxParticipants: 4 })
+    expect(statuses()['carla']).toBe('CONFIRMED')
+    expect(match.status).toBe('OPEN')
+  })
+
+  test.each<[MatchStatus, Date]>([
+    ['CLOSED', new Date('2026-01-08T20:00:00Z')],
+    ['CANCELLED', new Date('2026-01-08T20:00:00Z')],
+    ['OPEN', new Date('2025-12-31T20:00:00Z')],
+  ])('nobody joins a %s match starting %p', async (status, startsAt) => {
+    const { service } = setup({ status, startsAt })
+    expect(await codeOf(service.join('match', ana))).toBe('MATCH_NOT_OPEN')
+  })
+})
+
+describe('guests', () => {
+  test('respects the limit per player and leaves with their host', async () => {
+    const { service, statuses } = setup({ maxParticipants: 5 })
+    await service.join('match', ana)
+    await service.addGuest('match', ana, 'Uno')
+    expect(await codeOf(service.addGuest('match', ana, 'Dos'))).toBe('GUEST_LIMIT')
+    await service.leave('match', ana)
+    expect(statuses()['guest:Uno']).toBe('CANCELLED')
+  })
+
+  test('only the host or an administrator removes a guest', async () => {
+    const { service, participants } = setup({ maxParticipants: 5 })
+    await service.addGuest('match', ana, 'Uno')
+    const id = participants[0]?.id ?? ''
+    expect(await codeOf(service.removeParticipant('match', id, beto))).toBe('FORBIDDEN')
+    expect(await codeOf(service.removeParticipant('match', id, ana))).toBe('OK')
+  })
+
+  test('an invitation brings an outsider in as a guest, who stays if the host leaves', async () => {
+    const { service, statuses, participants } = setup({ maxParticipants: 5 })
+    expect(await codeOf(service.get('match', outsider))).toBe('MATCH_NOT_FOUND')
+    await service.join('match', ana)
+    const { token } = await service.invite('match', ana)
+
+    await service.acceptInvitation(token, outsider)
+    expect(participants.at(-1)?.invitedById).toBe('ana')
+    await service.leave('match', ana)
+    expect(statuses()['outsider']).toBe('CONFIRMED')
+    expect(await codeOf(service.invite('match', outsider))).toBe('FORBIDDEN')
+  })
+
+  test('rejects an unknown invitation', async () => {
+    const { service } = setup()
+    expect(await codeOf(service.acceptInvitation('nope', outsider))).toBe('INVITATION_INVALID')
+  })
+})
+
+describe('permissions and states', () => {
+  test('drafts are only visible to administrators', async () => {
+    const { service } = setup({ status: 'DRAFT' })
+    expect(await codeOf(service.get('match', ana))).toBe('MATCH_NOT_FOUND')
+    expect(await codeOf(service.get('match', admin))).toBe('OK')
+  })
+
+  test('only administrators change a match', async () => {
+    const { service } = setup()
+    expect(await codeOf(service.update('match', ana, { name: 'Otro' }))).toBe('FORBIDDEN')
+  })
+
+  test.each<[MatchStatus, 'OPEN' | 'CLOSED' | 'FINISHED' | 'CANCELLED', string]>([
+    ['DRAFT', 'OPEN', 'OK'],
+    ['OPEN', 'CLOSED', 'OK'],
+    ['CLOSED', 'FINISHED', 'OK'],
+    ['OPEN', 'FINISHED', 'INVALID_STATUS'],
+    ['DRAFT', 'CLOSED', 'INVALID_STATUS'],
+    ['CANCELLED', 'OPEN', 'MATCH_OVER'],
+  ])('%s to %s answers %s', async (from, status, expected) => {
+    const { service } = setup({ status: from })
+    expect(await codeOf(service.update('match', admin, { status }))).toBe(expected)
+  })
+})

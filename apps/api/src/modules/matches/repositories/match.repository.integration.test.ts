@@ -1,0 +1,65 @@
+import { createDatabase } from '@fallas-fc/database'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { createProfileRepository } from '../../players'
+import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
+import { createMatchService } from '../services/match.service'
+import { createMatchRepository } from './match.repository'
+
+const url = process.env.TEST_DATABASE_URL
+
+// Requires a dedicated, migrated test database; skipped when it is not configured.
+describe.skipIf(!url)('matches against PostgreSQL', () => {
+  const database = createDatabase(url ?? 'postgres://localhost/unused')
+  const profiles = createProfileRepository(database)
+  const teams = createTeamRepository(database)
+  const matches = createMatchRepository(database)
+  const service = createMatchService({
+    matches,
+    teams,
+    paymentAccounts: createPaymentAccountRepository(database),
+  })
+
+  afterAll(() => database.$client.close())
+
+  async function newPlayer() {
+    const userId = crypto.randomUUID()
+    await profiles.save({ userId, email: `${userId}@example.com`, fullName: 'Jugador' })
+    const profile = await profiles.findByUserId(userId)
+    if (!profile) throw new Error('Fixture was not created')
+    return { userId, playerId: profile.playerId }
+  }
+
+  test('never exceeds the capacity with simultaneous sign-ups', async () => {
+    const owner = await newPlayer()
+    const teamId = await teams.create(owner.playerId, { name: 'Equipo' })
+    const inDays = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+    const created = await service.create(teamId, owner, {
+      name: 'Jueves',
+      startsAt: inDays(48),
+      endsAt: inDays(49),
+      venueName: 'Cancha',
+      reservationCost: '80',
+      pricePerPerson: '8',
+      maxParticipants: 3,
+    })
+    await service.update(created.id, owner, { status: 'OPEN' })
+
+    const { token } = await service.invite(created.id, owner)
+    const guests = await Promise.all(Array.from({ length: 2 }, newPlayer))
+    await Promise.all([
+      service.join(created.id, owner),
+      service.addGuest(created.id, owner, 'Invitado Uno').catch(() => null),
+      ...guests.map((guest) => service.acceptInvitation(token, guest).catch(() => null)),
+    ])
+
+    const after = await service.get(created.id, owner)
+    expect(after.confirmedCount).toBe(3)
+    expect(after.status).toBe('FULL')
+    // Two guests per player: one of the three attempts did not fit.
+    const people = await service.participants(created.id, owner)
+    expect(people).toHaveLength(3)
+    expect(await matches.listForPlayer(owner.playerId, new Date())).toMatchObject([
+      { id: created.id, confirmedCount: 3 },
+    ])
+  })
+})

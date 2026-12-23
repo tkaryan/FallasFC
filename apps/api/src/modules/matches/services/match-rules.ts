@@ -1,0 +1,48 @@
+import type { MatchStatus } from '@fallas-fc/contracts'
+import { SEATED, type LockedMatch, type ParticipantRecord } from '../repositories/match.repository'
+
+/** Status changes an administrator can make. `OPEN` and `FULL` alternate on their own. */
+const TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
+  DRAFT: ['OPEN'],
+  OPEN: ['CLOSED', 'CANCELLED'],
+  FULL: ['CLOSED', 'CANCELLED'],
+  CLOSED: ['FINISHED', 'CANCELLED'],
+  FINISHED: [],
+  CANCELLED: [],
+}
+
+export const canChangeStatus = (from: MatchStatus, to: MatchStatus) =>
+  TRANSITIONS[from].includes(to)
+
+export const isOver = (status: MatchStatus) => status === 'FINISHED' || status === 'CANCELLED'
+
+export const isActive = (participant: ParticipantRecord) => participant.status !== 'CANCELLED'
+
+export const seatedCount = (participants: ParticipantRecord[]) =>
+  participants.filter((participant) => SEATED.includes(participant.status)).length
+
+/** Status for someone signing up now, or `null` when there is no room at all. */
+export function statusForNewcomer({ match, participants }: LockedMatch) {
+  if (seatedCount(participants) < match.maxParticipants) return 'CONFIRMED'
+  return match.waitlistEnabled ? 'WAITLISTED' : null
+}
+
+/** Fills free seats from the waitlist, oldest first, and keeps `OPEN` or `FULL` accurate. */
+export async function rebalance(locked: LockedMatch) {
+  const { match } = locked
+  if (match.status === 'DRAFT' || isOver(match.status)) return
+
+  let free = match.maxParticipants - seatedCount(locked.participants)
+  const waiting = locked.participants
+    .filter((participant) => participant.status === 'WAITLISTED')
+    .map((participant) => participant.id)
+  for (const id of waiting) {
+    if (free <= 0) break
+    await locked.setStatus(id, 'CONFIRMED')
+    free -= 1
+  }
+
+  if (match.status === 'CLOSED') return
+  const status = free > 0 ? 'OPEN' : 'FULL'
+  if (status !== match.status) await locked.update({ status })
+}

@@ -5,6 +5,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { handleError, handleNotFound } from './middleware/error-handler'
 import { createRequireAuth, type TokenVerifier } from './modules/auth'
 import { createHealthRoutes, type HealthService } from './modules/health'
+import { createMatchRoutes, type MatchService } from './modules/matches'
 import {
   createMeRoutes,
   createPlayerRoutes,
@@ -21,6 +22,7 @@ import {
 
 export interface AppDependencies {
   healthService: HealthService
+  matchService: MatchService
   memberService: MemberService
   paymentAccountRepository: PaymentAccountRepository
   playerRepository: PlayerRepository
@@ -33,6 +35,7 @@ export interface AppDependencies {
 
 export function createApp({
   healthService,
+  matchService,
   memberService,
   paymentAccountRepository,
   playerRepository,
@@ -51,9 +54,16 @@ export function createApp({
   app.notFound(handleNotFound)
 
   const requireAuth = createRequireAuth(tokenVerifier)
+  const requireTeamRole = createRequireTeamRole(teamRepository)
+  const match = createMatchRoutes({
+    requireAuth,
+    requireTeamRole,
+    profileService,
+    matchService,
+  })
   const teamRoutes = createTeamRoutes({
     requireAuth,
-    requireTeamRole: createRequireTeamRole(teamRepository),
+    requireTeamRole,
     profileService,
     teamRepository,
     memberService,
@@ -66,6 +76,10 @@ export function createApp({
     .route('/api/v1/me', createMeRoutes(profileService, requireAuth))
     .route('/api/v1/players', createPlayerRoutes(playerRepository, requireAuth))
     .route('/api/v1/teams', teamRoutes)
+    .route('/api/v1/teams', match.teamMatches)
+    .route('/api/v1/matches', match.matches)
+    .route('/api/v1/me/matches', match.myMatches)
+    .route('/api/v1/invitations', match.invitations)
 }
 
 /** Consumed by the web app to build its typed client. */

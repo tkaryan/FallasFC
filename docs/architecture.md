@@ -25,7 +25,7 @@ infrastructure/docker/ Imágenes de producción
 
 ## Módulos de la API
 
-`health` (estado), `auth` (identidad), `players` (perfil) y `teams` (equipos y permisos). `players` sirve de referencia:
+`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos) y `matches` (partidos, inscripciones e invitaciones). `players` sirve de referencia:
 
 ```text
 modules/players/
@@ -62,6 +62,12 @@ sequenceDiagram
 - Un equipo ajeno responde 404, igual que uno inexistente, para no revelar cuáles existen.
 - Las protecciones de rutas en la web son solo comodidad: quien protege los datos es la API.
 - Supabase es el dueño del correo. La copia en `users` se actualiza cuando cambia.
+
+## Cupos y concurrencia
+
+Todo cambio de inscripciones pasa por `MatchRepository.locked`, que abre una transacción y bloquea la fila del partido (`SELECT … FOR UPDATE`). Así dos inscripciones simultáneas no superan el cupo ni el límite de invitados.
+
+El token de una invitación va después de `#` en el enlace y en el cuerpo de las peticiones, para que no quede en los registros del servidor.
 
 ## Comunicación entre web y API
 

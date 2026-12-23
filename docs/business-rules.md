@@ -42,6 +42,15 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Participación: `CONFIRMED`, `WAITLISTED`, `CANCELLED`, `ATTENDED`, `ABSENT`.
 - La inscripción es independiente del pago: se puede reservar cupo sin haber pagado.
 
+- El propietario y los administradores crean los partidos. Nacen en borrador y solo ellos los ven hasta publicarlos.
+- Abierto y Completo cambian solos según los cupos. Cuando se libera uno, entra el más antiguo de la lista de espera.
+- No hay inscripciones en un partido cerrado, cancelado o que ya empezó.
+- El cupo no puede quedar por debajo de los confirmados.
+- Al salir un jugador, salen con él sus invitados sin cuenta. Los que tienen cuenta se quedan.
+- Los integrantes invitan con un enlace que vence al empezar el partido. Quien no es del equipo entra como invitado de quien lo compartió y cuenta para su límite.
+- Quien no es del equipo solo ve los partidos en los que está inscrito.
+- El registro de asistencia (`ATTENDED`, `ABSENT`) todavía no está disponible.
+
 ## Pagos
 
 - Estados visibles: Pendiente, Revisión y Confirmado. Los motivos y métodos de validación se guardan aparte.
