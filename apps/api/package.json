@@ -1,0 +1,26 @@
+{
+  "name": "@fallas-fc/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "scripts": {
+    "dev": "cd ../.. && bun --watch --env-file=apps/api/.env --env-file=apps/api/.env.local apps/api/src/server.ts",
+    "build": "bun build src/server.ts ../../packages/database/src/migrate.ts --target=bun --outdir=dist --entry-naming=[name].js",
+    "start": "bun dist/server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fallas-fc/contracts": "workspace:*",
+    "@fallas-fc/database": "workspace:*",
+    "@supabase/supabase-js": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,49 @@
+import type { Team } from '@fallas-fc/contracts'
+import { createApp, type AppDependencies } from '../app'
+import type { AuthIdentity } from '../modules/auth'
+import { createHealthService } from '../modules/health'
+import type { TeamRepository } from '../modules/teams'
+
+export const testIdentity: AuthIdentity = {
+  userId: '11111111-1111-4111-8111-111111111111',
+  email: 'jugador@example.com',
+  suggestedName: 'Jugador Uno',
+}
+
+export const authorized = { headers: { Authorization: 'Bearer valid-token' } }
+
+const notUsed = () => Promise.reject(new Error('Not expected in this test'))
+
+export const fakeTeamRepository = (overrides: Partial<TeamRepository> = {}): TeamRepository => ({
+  findForMember: () => Promise.resolve(null),
+  listForMember: notUsed,
+  create: notUsed,
+  update: notUsed,
+  findSettings: notUsed,
+  updateSettings: notUsed,
+  ...overrides,
+})
+
+/** App with in-memory dependencies. The only valid token is `valid-token`. */
+export function createTestApp(overrides: Partial<AppDependencies> = {}) {
+  return createApp({
+    healthService: createHealthService({ ping: () => Promise.resolve() }),
+    profileService: { get: notUsed, update: notUsed },
+    memberService: { list: notUsed, add: notUsed, setRole: notUsed, remove: notUsed },
+    paymentAccountRepository: { listActive: notUsed, create: notUsed, deactivate: notUsed },
+    playerRepository: { findVisible: notUsed },
+    teamRepository: fakeTeamRepository(),
+    tokenVerifier: {
+      verify: (token) => Promise.resolve(token === 'valid-token' ? testIdentity : null),
+    },
+    webOrigins: ['http://localhost:5173'],
+    ...overrides,
+  })
+}
+
+/** Team repository holding a single membership. */
+export const teamRepositoryWith = (team: Team) =>
+  fakeTeamRepository({
+    findForMember: (teamId, userId) =>
+      Promise.resolve(teamId === team.id && userId === testIdentity.userId ? team : null),
+  })

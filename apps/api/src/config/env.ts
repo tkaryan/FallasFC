@@ -1,0 +1,26 @@
+import { z } from 'zod'
+
+const envSchema = z.object({
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  SUPABASE_URL: z.url({ protocol: /^https?$/ }),
+  SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
+  WEB_ORIGINS: z
+    .string()
+    .default('http://localhost:5173')
+    .transform((value) => value.split(',').map((origin) => origin.trim()))
+    .pipe(z.array(z.url({ protocol: /^https?$/ })).min(1)),
+})
+
+export type Env = z.infer<typeof envSchema>
+
+/** Fails fast on invalid configuration, naming variables but never their values. */
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const result = envSchema.safeParse(source)
+  if (result.success) return result.data
+
+  const names = [...new Set(result.error.issues.map((issue) => String(issue.path[0])))]
+  throw new Error(
+    `Invalid or missing environment variables: ${names.join(', ')}. See apps/api/.env.example`,
+  )
+}

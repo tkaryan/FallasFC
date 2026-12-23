@@ -1,0 +1,10 @@
+/** @type {import('prettier').Config} */
+export default {
+  semi: false,
+  singleQuote: true,
+  trailingComma: 'all',
+  printWidth: 100,
+  plugins: ['prettier-plugin-svelte', 'prettier-plugin-tailwindcss'],
+  tailwindStylesheet: './apps/web/src/app.css',
+  overrides: [{ files: '*.svelte', options: { parser: 'svelte' } }],
+}

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/build
+**/.svelte-kit
+**/.env
+**/.env.*
+.git
+.github
+.claude
+.vscode
+docs
+*.md
+**/*.md

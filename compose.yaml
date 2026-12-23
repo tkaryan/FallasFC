@@ -1,0 +1,84 @@
+# Database with its tables:     docker compose up -d
+# Everything in containers:     docker compose --profile app up --build
+#
+# The default credentials are for local use only.
+name: fallas-fc
+
+x-database-url: &database-url postgres://${POSTGRES_USER:-fallas}:${POSTGRES_PASSWORD:-fallas_local}@db:5432/${POSTGRES_DB:-fallas_fc}
+
+# Without a project the app starts, but nobody can sign in.
+x-supabase-url: &supabase-url ${SUPABASE_URL:-https://your-project.supabase.co}
+x-supabase-key: &supabase-key ${SUPABASE_PUBLISHABLE_KEY:-your-publishable-key}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fallas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fallas_local}
+      POSTGRES_DB: ${POSTGRES_DB:-fallas_fc}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Runs on every `up`, applies the pending migrations and exits.
+  migrate:
+    image: fallas-fc-api
+    build: &api-build
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    command: ['bun', 'dist/migrate.js']
+    # Read from the repository, so a new migration does not require rebuilding.
+    volumes:
+      - ./packages/database/migrations:/app/migrations:ro
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    profiles: [app]
+    image: fallas-fc-api
+    build: *api-build
+    environment:
+      DATABASE_URL: *database-url
+      WEB_ORIGINS: http://localhost:5173
+      SUPABASE_URL: *supabase-url
+      SUPABASE_PUBLISHABLE_KEY: *supabase-key
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    profiles: [app]
+    image: fallas-fc-web
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    environment:
+      ORIGIN: http://localhost:5173
+      PUBLIC_API_URL: http://localhost:3000
+      PUBLIC_SUPABASE_URL: *supabase-url
+      PUBLIC_SUPABASE_PUBLISHABLE_KEY: *supabase-key
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:

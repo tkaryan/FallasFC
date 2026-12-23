@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+/* Design tokens: use these names instead of raw palette colors. */
+@theme {
+  --color-pitch: var(--color-green-900);
+  --color-surface: var(--color-white);
+  --color-canvas: var(--color-stone-100);
+  --color-ink: var(--color-stone-900);
+  --color-muted: var(--color-stone-600);
+  --color-line: var(--color-stone-200);
+  --color-success: var(--color-green-700);
+  --color-warning: var(--color-amber-700);
+  --color-danger: var(--color-red-700);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+}

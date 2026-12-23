@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { goto } from '$app/navigation'
+  import { resolve } from '$app/paths'
+  import { apiErrorMessage } from '#lib/api/response.js'
+  import { Alert, Button, ConfirmButton, QueryState } from '#lib/components/index.js'
+  import type { Team, TeamMember } from '@fallas-fc/contracts'
+  import { createMutation, useQueryClient } from '@tanstack/svelte-query'
+  import { createProfileQuery } from '../profile/index.js'
+  import AddMemberForm from './AddMemberForm.svelte'
+  import { ROLE_LABELS } from './labels'
+  import { createMembersQuery, removeMember, setMemberRole, teamKeys } from './queries'
+
+  const { team }: { team: Team } = $props()
+
+  const queryClient = useQueryClient()
+  const profile = createProfileQuery()
+  const members = createMembersQuery(() => team.id)
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: teamKeys.members(team.id) })
+  const isSelf = (member: TeamMember) => member.playerId === profile.data?.playerId
+
+  const change = createMutation(() => ({
+    mutationFn: ({ id, role }: { id: string; role: 'ADMIN' | 'MEMBER' }) =>
+      setMemberRole(team.id, id, role),
+    onSettled: refresh,
+  }))
+
+  const remove = createMutation(() => ({
+    mutationFn: (member: TeamMember) => removeMember(team.id, member.id),
+    onSuccess: async (_, member) => {
+      if (!isSelf(member)) {
+        await refresh()
+        return
+      }
+      // The user left: nothing of this team can be read any more.
+      await goto(resolve('/'))
+      queryClient.removeQueries({ queryKey: teamKeys.one(team.id) })
+      await queryClient.invalidateQueries({ queryKey: teamKeys.all, exact: true })
+    },
+  }))
+
+  const canRemove = (member: TeamMember) =>
+    member.role !== 'OWNER' &&
+    (isSelf(member) || team.role === 'OWNER' || (team.role === 'ADMIN' && member.role === 'MEMBER'))
+  const failure = $derived(change.error ?? remove.error)
+</script>
+
+<section class="mt-8" aria-labelledby="members">
+  <h2 id="members" class="mb-3 text-lg font-semibold">Integrantes</h2>
+  {#if failure}<Alert tone="danger">{apiErrorMessage(failure)}</Alert>{/if}
+
+  {#if members.data}
+    <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
+      {#each members.data as member (member.id)}
+        <li class="p-3">
+          <p class="font-medium">{member.nickname ?? member.fullName}</p>
+          <p class="text-sm text-muted">
+            {ROLE_LABELS[member.role]}{member.email ? ` · ${member.email}` : ''}
+          </p>
+          <div class="mt-2 flex flex-wrap gap-2 empty:hidden">
+            {#if team.role === 'OWNER' && member.role !== 'OWNER'}
+              <Button
+                variant="secondary"
+                disabled={change.isPending}
+                onclick={() => {
+                  const role = member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN'
+                  change.mutate({ id: member.id, role })
+                }}
+              >
+                {member.role === 'ADMIN' ? 'Quitar administrador' : 'Hacer administrador'}
+              </Button>
+            {/if}
+            {#if canRemove(member)}
+              <ConfirmButton
+                label={isSelf(member) ? 'Salir del equipo' : 'Quitar'}
+                describe={isSelf(member) ? 'Salir del equipo' : `Quitar a ${member.fullName}`}
+                disabled={remove.isPending}
+                onconfirm={() => {
+                  remove.mutate(member)
+                }}
+              />
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <QueryState query={members} />
+  {/if}
+
+  {#if team.role !== 'MEMBER'}<AddMemberForm teamId={team.id} />{/if}
+</section>

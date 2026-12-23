@@ -1,0 +1,47 @@
+{
+  "name": "fallas-fc",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@supabase/supabase-js": "^2.121.0",
+      "@types/bun": "1.4.5",
+      "drizzle-orm": "^0.45.4",
+      "hono": "^4.13.16",
+      "typescript": "~6.0.3",
+      "zod": "^4.6.7"
+    }
+  },
+  "scripts": {
+    "dev": "bun run --parallel --filter \"./apps/*\" dev",
+    "dev:api": "bun run --filter @fallas-fc/api dev",
+    "dev:web": "bun run --filter @fallas-fc/web dev",
+    "build": "bun run --filter \"./apps/*\" build",
+    "lint": "bun run --filter @fallas-fc/web prepare && eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "bun run --filter \"*\" typecheck",
+    "db:generate": "bun run --filter @fallas-fc/database generate",
+    "db:migrate": "bun --env-file=apps/api/.env --env-file=apps/api/.env.local packages/database/src/migrate.ts",
+    "db:seed": "bun --env-file=apps/api/.env --env-file=apps/api/.env.local packages/database/seeds/development.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/bun": "catalog:",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-svelte": "^3.24.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "typescript": "catalog:",
+    "typescript-eslint": "^8.77.0"
+  }
+}
