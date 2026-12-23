@@ -6,8 +6,7 @@ import {
 } from '@fallas-fc/contracts'
 import { Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { z } from 'zod'
-import { ApiException } from '../../../shared/api-exception'
+import { parseId } from '../../../shared/parse-id'
 import { validateJson } from '../../../shared/validate-json'
 import type { AuthEnv, RequireAuth } from '../../auth'
 import type { ProfileService } from '../../players'
@@ -19,13 +18,6 @@ export interface MatchRouteDependencies {
   requireTeamRole: RequireTeamRole
   profileService: ProfileService
   matchService: MatchService
-}
-
-/** A malformed id is answered like a missing resource, without querying the database. */
-function parseId(value: string | undefined) {
-  const id = z.uuid().safeParse(value)
-  if (!id.success) throw new ApiException(404, 'NOT_FOUND', 'El recurso solicitado no existe.')
-  return id.data
 }
 
 export function createMatchRoutes({

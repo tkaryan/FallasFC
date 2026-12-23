@@ -63,6 +63,13 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - La gestión manual está siempre disponible.
 - Nunca se almacenan contraseñas bancarias, PIN ni credenciales de Yape.
 
+- Deben los jugadores con cupo confirmado; la lista de espera no paga.
+- Cada quien paga por sí mismo y por los invitados que trajo. Un administrador puede registrar el pago de cualquiera.
+- Un pago declarado queda en Revisión hasta que un administrador lo confirma. Puede rechazarlo, y también anular uno confirmado: en ambos casos vuelve a Pendiente y queda en el historial.
+- Solo se aceptan los métodos que el equipo habilitó.
+- Quien sale sin haber pagado deja de deber. Un pago ya hecho se conserva y los reembolsos se resuelven fuera de la aplicación.
+- El saldo de un partido es lo confirmado menos el costo de la cancha.
+
 ## Comprobantes
 
 - PNG, JPG o WebP; hasta 5 MB; una imagen por envío; 3 intentos automáticos por participante y partido.

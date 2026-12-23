@@ -8,8 +8,8 @@ import {
   type Team,
 } from '@fallas-fc/contracts'
 import { Hono } from 'hono'
-import { z } from 'zod'
 import { ApiException } from '../../../shared/api-exception'
+import { parseId } from '../../../shared/parse-id'
 import { validateJson } from '../../../shared/validate-json'
 import type { AuthIdentity, RequireAuth } from '../../auth'
 import type { ProfileService } from '../../players'
@@ -28,13 +28,6 @@ export interface TeamRouteDependencies {
 }
 
 const notFound = (code: string, message: string) => new ApiException(404, code, message)
-
-/** A malformed id is answered like a missing resource, without querying the database. */
-function parseId(value: string) {
-  const id = z.uuid().safeParse(value)
-  if (!id.success) throw notFound('NOT_FOUND', 'El recurso solicitado no existe.')
-  return id.data
-}
 
 export function createTeamRoutes({
   requireAuth,

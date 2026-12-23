@@ -25,7 +25,7 @@ infrastructure/docker/ Imágenes de producción
 
 ## Módulos de la API
 
-`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos) y `matches` (partidos, inscripciones e invitaciones). `players` sirve de referencia:
+`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos), `matches` (partidos, inscripciones e invitaciones) y `payments` (deudas, pagos y auditoría). `players` sirve de referencia:
 
 ```text
 modules/players/
@@ -66,6 +66,8 @@ sequenceDiagram
 ## Cupos y concurrencia
 
 Todo cambio de inscripciones pasa por `MatchRepository.locked`, que abre una transacción y bloquea la fila del partido (`SELECT … FOR UPDATE`). Así dos inscripciones simultáneas no superan el cupo ni el límite de invitados.
+
+Los pagos bloquean esa misma fila (`PaymentRepository.locked`), así los cupos no cambian mientras se registra dinero. Los importes se suman en céntimos.
 
 El token de una invitación va después de `#` en el enlace y en el cuerpo de las peticiones, para que no quede en los registros del servidor.
 

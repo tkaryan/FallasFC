@@ -6,6 +6,7 @@ import { handleError, handleNotFound } from './middleware/error-handler'
 import { createRequireAuth, type TokenVerifier } from './modules/auth'
 import { createHealthRoutes, type HealthService } from './modules/health'
 import { createMatchRoutes, type MatchService } from './modules/matches'
+import { createPaymentRoutes, type PaymentService } from './modules/payments'
 import {
   createMeRoutes,
   createPlayerRoutes,
@@ -25,6 +26,7 @@ export interface AppDependencies {
   matchService: MatchService
   memberService: MemberService
   paymentAccountRepository: PaymentAccountRepository
+  paymentService: PaymentService
   playerRepository: PlayerRepository
   profileService: ProfileService
   teamRepository: TeamRepository
@@ -38,6 +40,7 @@ export function createApp({
   matchService,
   memberService,
   paymentAccountRepository,
+  paymentService,
   playerRepository,
   profileService,
   teamRepository,
@@ -61,6 +64,7 @@ export function createApp({
     profileService,
     matchService,
   })
+  const payment = createPaymentRoutes(requireAuth, profileService, paymentService)
   const teamRoutes = createTeamRoutes({
     requireAuth,
     requireTeamRole,
@@ -80,6 +84,8 @@ export function createApp({
     .route('/api/v1/matches', match.matches)
     .route('/api/v1/me/matches', match.myMatches)
     .route('/api/v1/invitations', match.invitations)
+    .route('/api/v1/matches', payment.matchPayments)
+    .route('/api/v1/payments', payment.payments)
 }
 
 /** Consumed by the web app to build its typed client. */

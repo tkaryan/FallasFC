@@ -103,7 +103,7 @@ Una rama por fase, desde `main`.
 | 1    | `feat/auth-database-foundation`       | Usuarios con perfil y acceso protegido            | Lista     |
 | 2    | `feat/team-management`                | Equipo administrable                              | Lista     |
 | 3    | `feat/match-management`               | Coordinar un partido real                         | Lista     |
-| 4    | `feat/payment-management`             | Control manual de pagos                           | Siguiente |
-| 5    | `feat/payment-receipts-notifications` | Comprobantes y notificaciones sin IA              | Pendiente |
+| 4    | `feat/payment-management`             | Control manual de pagos                           | Lista     |
+| 5    | `feat/payment-receipts-notifications` | Comprobantes y notificaciones sin IA              | Siguiente |
 | 6    | `feat/ai-receipt-validation`          | Validación automática con revisión de excepciones | Pendiente |
 | 7    | `feat/pwa-production`                 | Fallas FC v1.0                                    | Pendiente |
