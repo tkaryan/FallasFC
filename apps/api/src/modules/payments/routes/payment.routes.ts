@@ -1,6 +1,8 @@
-import { createPaymentSchema } from '@fallas-fc/contracts'
+import { createPaymentSchema, RECEIPT_MAX_BYTES } from '@fallas-fc/contracts'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
+import { ApiException } from '../../../shared/api-exception'
 import { validateJson } from '../../../shared/validate-json'
 import type { AuthEnv, RequireAuth } from '../../auth'
 import type { ProfileService } from '../../players'
@@ -17,6 +19,16 @@ export function createPaymentRoutes(
     const { playerId } = await profileService.get(c.var.identity)
     c.set('viewer', { userId: c.var.identity.userId, playerId })
     await next()
+  })
+
+  const invalidFile = () =>
+    new ApiException(400, 'INVALID_FILE', 'Sube una imagen PNG, JPG o WebP de hasta 5 MB.')
+  // Room for the multipart envelope around the image.
+  const limit = bodyLimit({
+    maxSize: RECEIPT_MAX_BYTES + 64 * 1024,
+    onError: () => {
+      throw invalidFile()
+    },
   })
 
   const matchPayments = new Hono()
@@ -60,5 +72,21 @@ export function createPaymentRoutes(
       c.json(await paymentService.history(parseId(c.req.param('paymentId')), c.var.viewer)),
     )
 
-  return { matchPayments, payments }
+  payments.post('/:paymentId/receipts', requireAuth, viewer, limit, async (c) => {
+    const paymentId = parseId(c.req.param('paymentId'))
+    const { file } = await c.req.parseBody()
+    if (!(file instanceof File)) throw invalidFile()
+    const content = new Uint8Array(await file.arrayBuffer())
+    return c.json(await paymentService.uploadReceipt(paymentId, c.var.viewer, content), 201)
+  })
+
+  const receipts = new Hono().get('/:receiptId/file', requireAuth, viewer, async (c) => {
+    const receiptId = parseId(c.req.param('receiptId'))
+    const { content, mimeType } = await paymentService.receipt(receiptId, c.var.viewer)
+    return new Response(content, {
+      headers: { 'Content-Type': mimeType, 'Cache-Control': 'private, no-store' },
+    })
+  })
+
+  return { matchPayments, payments, receipts }
 }

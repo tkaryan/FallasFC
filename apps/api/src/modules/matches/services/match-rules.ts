@@ -33,13 +33,19 @@ export async function rebalance(locked: LockedMatch) {
   if (match.status === 'DRAFT' || isOver(match.status)) return
 
   let free = match.maxParticipants - seatedCount(locked.participants)
-  const waiting = locked.participants
-    .filter((participant) => participant.status === 'WAITLISTED')
-    .map((participant) => participant.id)
-  for (const id of waiting) {
+  // Copied first: changing a status reloads the list being read.
+  const waiting = locked.participants.filter((participant) => participant.status === 'WAITLISTED')
+  for (const participant of waiting) {
     if (free <= 0) break
-    await locked.setStatus(id, 'CONFIRMED')
+    await locked.setStatus(participant.id, 'CONFIRMED')
     free -= 1
+    // A guest without an account hears about it through whoever brought them.
+    const recipient = participant.hasAccount ? participant.playerId : participant.invitedById
+    await locked.notify(recipient ? [recipient] : [], {
+      type: 'SEAT_AVAILABLE',
+      title: '🎉 Hay un cupo',
+      body: `${participant.name} pasó de la lista de espera a confirmado en ${match.name}.`,
+    })
   }
 
   if (match.status === 'CLOSED') return

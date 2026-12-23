@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   paymentMethodSchema,
+  paymentReviewReasonSchema,
   paymentStatusSchema,
   participantStatusSchema,
   verificationMethodSchema,
@@ -48,6 +49,10 @@ export const paymentSchema = z.object({
   status: paymentStatusSchema,
   operationNumber: z.string().nullable(),
   createdAt: z.string(),
+  reviewReason: paymentReviewReasonSchema.nullable(),
+  /** Receipt images, oldest first. */
+  receiptIds: z.array(z.uuid()),
+  canUpload: z.boolean(),
 })
 export type Payment = z.infer<typeof paymentSchema>
 

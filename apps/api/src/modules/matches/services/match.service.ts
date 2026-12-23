@@ -113,6 +113,12 @@ export function createMatchService({
     }
   }
 
+  const signedUp = (match: MatchRecord, seat: 'CONFIRMED' | 'WAITLISTED') => ({
+    type: 'SIGNED_UP',
+    title: seat === 'CONFIRMED' ? '⚽ Estás inscrito' : '⏳ Estás en lista de espera',
+    body: match.name,
+  })
+
   const guestsOf = (participants: ParticipantRecord[], playerId: string) =>
     participants.filter((p) => p.invitedById === playerId && isActive(p)).length
 
@@ -224,6 +230,18 @@ export function createMatchService({
           }
           changes.status = status
         }
+        if (changes.status === 'CANCELLED') {
+          await lockedMatch.notify(
+            lockedMatch.participants
+              .filter((p) => isActive(p) && p.playerId !== viewer.playerId)
+              .map((p) => p.playerId),
+            {
+              type: 'MATCH_CANCELLED',
+              title: '❌ Partido cancelado',
+              body: `${current.name} se canceló.`,
+            },
+          )
+        }
         if (Object.keys(changes).length > 0) await lockedMatch.update(changes)
         await rebalance(lockedMatch)
       })
@@ -254,7 +272,9 @@ export function createMatchService({
         ensureAcceptsPlayers(lockedMatch.match)
         const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
         if (own && isActive(own)) return
-        await lockedMatch.join(viewer.playerId, null, seatFor(lockedMatch))
+        const seat = seatFor(lockedMatch)
+        await lockedMatch.join(viewer.playerId, null, seat)
+        await lockedMatch.notify([viewer.playerId], signedUp(lockedMatch.match, seat))
         await rebalance(lockedMatch)
       })
       return get(matchId, viewer)
@@ -298,7 +318,13 @@ export function createMatchService({
       await locked(matchId, async (lockedMatch) => {
         ensureAcceptsPlayers(lockedMatch.match)
         ensureGuestRoom(lockedMatch, viewer.playerId)
-        await lockedMatch.addGuest(fullName, viewer.playerId, seatFor(lockedMatch))
+        const seat = seatFor(lockedMatch)
+        await lockedMatch.addGuest(fullName, viewer.playerId, seat)
+        await lockedMatch.notify([viewer.playerId], {
+          type: 'GUEST_ADDED',
+          title: seat === 'CONFIRMED' ? '⚽ Invitado inscrito' : '⏳ Invitado en lista de espera',
+          body: `${fullName} en ${lockedMatch.match.name}.`,
+        })
         await rebalance(lockedMatch)
       })
       return get(matchId, viewer)
@@ -363,7 +389,9 @@ export function createMatchService({
         // Members sign up on their own; anyone else counts as the inviter's guest.
         const invitedById = isMember ? null : invitation.createdById
         if (invitedById) ensureGuestRoom(lockedMatch, invitedById)
-        await lockedMatch.join(viewer.playerId, invitedById, seatFor(lockedMatch))
+        const seat = seatFor(lockedMatch)
+        await lockedMatch.join(viewer.playerId, invitedById, seat)
+        await lockedMatch.notify([viewer.playerId], signedUp(lockedMatch.match, seat))
         await rebalance(lockedMatch)
       })
       return get(match.id, viewer)

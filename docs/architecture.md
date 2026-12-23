@@ -25,7 +25,7 @@ infrastructure/docker/ Imágenes de producción
 
 ## Módulos de la API
 
-`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos), `matches` (partidos, inscripciones e invitaciones) y `payments` (deudas, pagos y auditoría). `players` sirve de referencia:
+`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos), `matches` (partidos, inscripciones e invitaciones) `payments` (deudas, pagos, comprobantes y auditoría) y `notifications` (avisos). Los comprobantes se guardan tras la interfaz `ReceiptStorage`: en disco (`local`) o en un bucket privado de Supabase (`supabase`), y solo se descargan a través de la API. `players` sirve de referencia:
 
 ```text
 modules/players/

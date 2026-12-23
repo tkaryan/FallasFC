@@ -72,12 +72,19 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 
 ## Comprobantes
 
-- PNG, JPG o WebP; hasta 5 MB; una imagen por envío; 3 intentos automáticos por participante y partido.
-- Se guardan en almacenamiento privado.
+- PNG, JPG o WebP, reconocidos por su contenido; hasta 5 MB; una imagen por envío y 5 por pago.
+- Se guardan en almacenamiento privado. Solo los ven quien pagó y los administradores del equipo.
+- Subir un comprobante deja el pago en Revisión, también uno rechazado si nadie más cubrió a esos jugadores.
+- Una imagen ya usada en otro pago se marca como comprobante repetido.
+- Con IA: 3 intentos automáticos por participante y partido (fase 6).
 - La IA solo extrae datos; las reglas del backend deciden si se confirma.
 - Pasan a Revisión: comprobante ilegible, importe distinto, destinatario incorrecto, fecha incoherente, operación duplicada o fallo del análisis.
 - No se envían comprobantes con datos personales a servicios de IA gratuitos: primero OCR local y, si hace falta, una imagen anonimizada.
 
 ## Notificaciones
 
-- El cambio de estado y su notificación se guardan en la misma transacción (patrón outbox). Un fallo de envío no afecta al pago.
+- El cambio y su aviso se guardan en la misma transacción: nunca existe uno sin el otro.
+- Avisos al jugador: inscripción, invitado registrado, pago confirmado o rechazado, comprobante repetido, cupo liberado y partido cancelado.
+- Avisos a administradores: pago por revisar y comprobante repetido.
+- Los invitados sin cuenta no reciben avisos; el de cupo liberado llega a quien los invitó.
+- Web Push está pendiente. Sus entregas pasarán por `notification_outbox`, para que un fallo de envío no afecte al pago.

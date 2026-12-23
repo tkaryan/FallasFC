@@ -3,8 +3,14 @@
   import { Alert, Button, ConfirmButton } from '#lib/components/index.js'
   import type { Payment } from '@fallas-fc/contracts'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
-  import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, soles } from './labels'
+  import {
+    PAYMENT_METHOD_LABELS,
+    PAYMENT_STATUS_LABELS,
+    REVIEW_REASON_LABELS,
+    soles,
+  } from './labels'
   import PaymentHistory from './PaymentHistory.svelte'
+  import Receipts from './Receipts.svelte'
   import { confirmPayment, paymentKeys, rejectPayment } from './queries'
 
   interface Props {
@@ -33,6 +39,10 @@
     {payment.operationNumber ? `· op. ${payment.operationNumber}` : ''}
   </p>
   <p class="text-sm text-muted">Por: {payment.participantNames.join(', ')}</p>
+  {#if payment.reviewReason}
+    <p class="text-sm text-danger">{REVIEW_REASON_LABELS[payment.reviewReason]}</p>
+  {/if}
+  <Receipts {matchId} {payment} />
   {#if action.error}<Alert tone="danger">{apiErrorMessage(action.error)}</Alert>{/if}
   <div class="mt-2 flex flex-wrap gap-2">
     {#if canManage && payment.status === 'REVIEW'}

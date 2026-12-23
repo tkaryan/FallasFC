@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { MatchRecord } from '../../matches'
 import type { Debtor, PaymentRecord, PaymentRepository } from '../repositories/payment.repository'
 import { createPaymentService, type Viewer } from './payment.service'
+import type { ReceiptStorage } from '../storage/receipt-storage'
 
 const person = (name: string): Viewer => ({ userId: `user-${name}`, playerId: name })
 const admin = person('admin')
@@ -38,15 +39,48 @@ function setup(overrides: Partial<MatchRecord> = {}) {
     debtor('waiting', { status: 'WAITLISTED' }),
   ]
   const records: PaymentRecord[] = []
+  const notices: [string, string][] = []
+  const hashes = new Map<string, string>()
+  const files = new Map<string, Uint8Array>()
+  const storage: ReceiptStorage = {
+    put: (path, content) => {
+      files.set(path, content)
+      return Promise.resolve()
+    },
+    get: () => Promise.resolve(new Blob(['image'])),
+  }
   const repository: PaymentRepository = {
     participants: () => Promise.resolve(participants),
     list: () => Promise.resolve(records.map((r) => ({ ...r }))),
     find: (id) => Promise.resolve(records.find((r) => r.id === id) ?? null),
     history: () => Promise.resolve([]),
+    findReceipt: (id) =>
+      Promise.resolve({
+        paymentId: id.replace('receipt-', ''),
+        storagePath: 'x',
+        mimeType: 'image/png',
+      }),
     locked: (matchId, work) =>
       work({
         participants,
         payments: records,
+        adminPlayerIds: () => Promise.resolve(['admin']),
+        notify: (playerIds, notice) => {
+          for (const id of playerIds) notices.push([id, notice.type])
+          return Promise.resolve()
+        },
+        isDuplicateImage: (sha256, paymentId) =>
+          Promise.resolve((hashes.get(sha256) ?? paymentId) !== paymentId),
+        addReceipt: (payment, receipt, reviewReason) => {
+          hashes.set(receipt.sha256, hashes.get(receipt.sha256) ?? payment.id)
+          const found = records.find((r) => r.id === payment.id)
+          if (found) {
+            found.status = 'REVIEW'
+            found.reviewReason = reviewReason
+            found.receiptIds = [...found.receiptIds, `receipt-${found.id}`]
+          }
+          return Promise.resolve()
+        },
         isOperationConfirmed: (method, operationNumber) =>
           Promise.resolve(
             records.some(
@@ -66,6 +100,8 @@ function setup(overrides: Partial<MatchRecord> = {}) {
             verificationMethod: confirmedById ? 'MANUAL' : null,
             createdAt: new Date(),
             participantIds: allocations.map((a) => a.participantId),
+            reviewReason: null,
+            receiptIds: [],
           })
           return Promise.resolve()
         },
@@ -86,6 +122,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
   }
   const service = createPaymentService({
     payments: repository,
+    storage,
     matches: { find: () => Promise.resolve(match) },
     teams: {
       findForMember: (_, userId) => {
@@ -100,7 +137,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
         }),
     },
   })
-  return { service, records }
+  return { service, records, notices, files }
 }
 
 const payment = (names: string[], extra: Partial<CreatePayment> = {}): CreatePayment => ({
@@ -208,5 +245,51 @@ describe('administration', () => {
       balance: '-3.80',
     })
     expect(await codeOf(service.summary('match', ana))).toBe('FORBIDDEN')
+  })
+})
+
+describe('receipts', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+
+  test('stores the image and flags one already used in another payment', async () => {
+    const { service, files, notices } = setup()
+    await service.declare('match', ana, payment(['ana']))
+    await service.declare('match', beto, payment(['beto']))
+
+    const first = await service.uploadReceipt('pay-1', ana, png)
+    expect(first.payments[0]).toMatchObject({ reviewReason: null, receiptIds: ['receipt-pay-1'] })
+
+    const second = await service.uploadReceipt('pay-2', beto, png)
+    expect(second.payments[0]).toMatchObject({ reviewReason: 'DUPLICATED_RECEIPT' })
+    expect(files.size).toBe(2)
+    expect(notices).toContainEqual(['admin', 'RECEIPT_DUPLICATED'])
+    expect(notices).toContainEqual(['beto', 'RECEIPT_DUPLICATED'])
+  })
+
+  test('only accepts images, from the payer or an administrator', async () => {
+    const { service, files } = setup()
+    await service.declare('match', ana, payment(['ana']))
+    const text = new TextEncoder().encode('<svg onload=alert(1)>')
+    expect(await codeOf(service.uploadReceipt('pay-1', ana, text))).toBe('INVALID_FILE')
+    expect(await codeOf(service.uploadReceipt('pay-1', beto, png))).toBe('PAYMENT_NOT_FOUND')
+    expect(files.size).toBe(0)
+  })
+
+  test('nobody else can see a receipt', async () => {
+    const { service } = setup()
+    await service.declare('match', ana, payment(['ana']))
+    expect(await codeOf(service.receipt('receipt-pay-1', beto))).toBe('PAYMENT_NOT_FOUND')
+    expect(await codeOf(service.receipt('receipt-pay-1', admin))).toBe('OK')
+  })
+
+  test('a new image revives a rejected payment and tells the payer the outcome', async () => {
+    const { service, notices } = setup()
+    await service.declare('match', ana, payment(['ana']))
+    await service.sendBack('pay-1', admin)
+    expect(notices).toContainEqual(['ana', 'PAYMENT_REJECTED'])
+    const board = await service.uploadReceipt('pay-1', ana, png)
+    expect(board.payments[0]?.status).toBe('REVIEW')
+    await service.confirm('pay-1', admin)
+    expect(notices).toContainEqual(['ana', 'PAYMENT_CONFIRMED'])
   })
 })

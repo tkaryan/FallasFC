@@ -13,12 +13,19 @@ describe('parseEnv', () => {
       ...required,
       API_PORT: 3000,
       WEB_ORIGINS: ['http://localhost:5173'],
+      RECEIPT_STORAGE: 'local',
+      RECEIPTS_DIR: '.data/receipts',
+      SUPABASE_RECEIPTS_BUCKET: 'receipts',
     })
   })
 
   test('splits the allowed origins', () => {
     const env = parseEnv({ ...required, WEB_ORIGINS: 'https://a.test, https://b.test' })
     expect(env.WEB_ORIGINS).toEqual(['https://a.test', 'https://b.test'])
+  })
+
+  test('requires the secret key only for Supabase storage', () => {
+    expect(() => parseEnv({ ...required, RECEIPT_STORAGE: 'supabase' })).toThrow(/SECRET_KEY/)
   })
 
   test('names every invalid variable without leaking values', () => {

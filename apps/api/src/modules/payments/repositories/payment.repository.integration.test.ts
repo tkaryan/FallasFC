@@ -1,9 +1,13 @@
 import { createDatabase } from '@fallas-fc/database'
 import { afterAll, describe, expect, test } from 'bun:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createNotificationRepository } from '../../notifications'
 import { createMatchRepository, createMatchService } from '../../matches'
 import { createProfileRepository } from '../../players'
 import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
 import { createPaymentService } from '../services/payment.service'
+import { createLocalReceiptStorage } from '../storage/receipt-storage'
 import { createPaymentRepository } from './payment.repository'
 
 const url = process.env.TEST_DATABASE_URL
@@ -23,6 +27,7 @@ describe.skipIf(!url)('payments against PostgreSQL', () => {
     payments: createPaymentRepository(database),
     matches,
     teams,
+    storage: createLocalReceiptStorage(join(tmpdir(), 'fallas-fc-receipts-test')),
   })
 
   afterAll(() => database.$client.close())
@@ -67,5 +72,18 @@ describe.skipIf(!url)('payments against PostgreSQL', () => {
       'CONFIRMED',
     ])
     expect(await service.summary(match.id, owner)).toMatchObject({ confirmed: '16.20' })
+
+    await service.sendBack(payment?.id ?? '', owner)
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7])
+    const board = await service.uploadReceipt(payment?.id ?? '', owner, png)
+    const [receiptId] = board.payments[0]?.receiptIds ?? []
+    const { content } = await service.receipt(receiptId ?? '', owner)
+    expect(new Uint8Array(await content.arrayBuffer())).toEqual(png)
+
+    const notifications = createNotificationRepository(database)
+    expect(await notifications.unreadCount(userId)).toBeGreaterThan(0)
+    expect(await notifications.list(crypto.randomUUID())).toEqual([])
+    await notifications.markAllRead(userId)
+    expect(await notifications.unreadCount(userId)).toBe(0)
   })
 })

@@ -6,6 +6,7 @@ import { handleError, handleNotFound } from './middleware/error-handler'
 import { createRequireAuth, type TokenVerifier } from './modules/auth'
 import { createHealthRoutes, type HealthService } from './modules/health'
 import { createMatchRoutes, type MatchService } from './modules/matches'
+import { createNotificationRoutes, type NotificationRepository } from './modules/notifications'
 import { createPaymentRoutes, type PaymentService } from './modules/payments'
 import {
   createMeRoutes,
@@ -25,6 +26,7 @@ export interface AppDependencies {
   healthService: HealthService
   matchService: MatchService
   memberService: MemberService
+  notificationRepository: NotificationRepository
   paymentAccountRepository: PaymentAccountRepository
   paymentService: PaymentService
   playerRepository: PlayerRepository
@@ -39,6 +41,7 @@ export function createApp({
   healthService,
   matchService,
   memberService,
+  notificationRepository,
   paymentAccountRepository,
   paymentService,
   playerRepository,
@@ -86,6 +89,8 @@ export function createApp({
     .route('/api/v1/invitations', match.invitations)
     .route('/api/v1/matches', payment.matchPayments)
     .route('/api/v1/payments', payment.payments)
+    .route('/api/v1/receipts', payment.receipts)
+    .route('/api/v1/notifications', createNotificationRoutes(notificationRepository, requireAuth))
 }
 
 /** Consumed by the web app to build its typed client. */

@@ -4,6 +4,7 @@
   import { resolve } from '$app/paths'
   import favicon from '#lib/assets/favicon.svg'
   import { session } from '#lib/features/auth/index.js'
+  import { NotificationLink } from '#lib/features/notifications/index.js'
   import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query'
   import { onMount } from 'svelte'
   import type { LayoutProps } from './$types'
@@ -35,7 +36,10 @@
     >
       <a class="text-lg font-bold" href={resolve('/')}>Fallas FC</a>
       {#if session.status === 'authenticated'}
-        <a class="underline" href={resolve('/(app)/profile')}>Mi perfil</a>
+        <span class="flex gap-4">
+          <NotificationLink />
+          <a class="underline" href={resolve('/(app)/profile')}>Mi perfil</a>
+        </span>
       {:else if session.status === 'anonymous'}
         <a class="underline" href={resolve('/(auth)/sign-in')}>Ingresar</a>
       {/if}

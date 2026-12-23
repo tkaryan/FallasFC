@@ -52,6 +52,10 @@ services:
       WEB_ORIGINS: http://localhost:5173
       SUPABASE_URL: *supabase-url
       SUPABASE_PUBLISHABLE_KEY: *supabase-key
+      RECEIPT_STORAGE: ${RECEIPT_STORAGE:-local}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+    volumes:
+      - receipts:/data/receipts
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:
@@ -82,3 +86,4 @@ services:
 
 volumes:
   db-data:
+  receipts:

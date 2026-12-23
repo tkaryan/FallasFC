@@ -1,6 +1,7 @@
 import type { MatchStatus, MatchSummary, ParticipantStatus } from '@fallas-fc/contracts'
 import { schema, type Database } from '@fallas-fc/database'
 import { and, asc, eq, gte, inArray, ne, or, sql } from 'drizzle-orm'
+import { notifyPlayers, type Notice } from '../../notifications'
 
 const { invitations, matches, matchParticipants, paymentAccounts, players, teamMembers, teams } =
   schema
@@ -52,6 +53,7 @@ export interface LockedMatch {
   join(playerId: string, invitedById: string | null, status: ParticipantStatus): Promise<void>
   addGuest(fullName: string, invitedById: string, status: ParticipantStatus): Promise<void>
   setStatus(participantId: string, status: ParticipantStatus): Promise<void>
+  notify(playerIds: string[], notice: Omit<Notice, 'matchId'>): Promise<void>
 }
 
 export interface InvitationRecord {
@@ -267,6 +269,7 @@ export function createMatchRepository(database: Database): MatchRepository {
           match,
           participants,
           join,
+          notify: (playerIds, notice) => notifyPlayers(tx, playerIds, { ...notice, matchId }),
           async addGuest(fullName, invitedById, status) {
             const [guest] = await tx.insert(players).values({ fullName }).returning({
               id: players.id,

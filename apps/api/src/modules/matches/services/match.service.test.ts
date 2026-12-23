@@ -45,9 +45,14 @@ function setup(overrides: Partial<MatchRecord> = {}) {
   const participants: ParticipantRecord[] = []
   let sequence = 0
 
+  const notices: [string, string][] = []
   const locked: LockedMatch = {
     match,
     participants,
+    notify(playerIds, notice) {
+      for (const id of playerIds) notices.push([id, notice.type])
+      return Promise.resolve()
+    },
     update(changes) {
       Object.assign(match, changes)
       return Promise.resolve()
@@ -134,7 +139,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
   const statuses = () =>
     Object.fromEntries(participants.map((p) => [p.playerId, p.status] as const))
 
-  return { service, match, participants, statuses }
+  return { service, match, participants, statuses, notices }
 }
 
 const codeOf = (promise: Promise<unknown>) =>
@@ -145,7 +150,7 @@ const codeOf = (promise: Promise<unknown>) =>
 
 describe('seats', () => {
   test('fills up, queues and promotes the oldest when someone leaves', async () => {
-    const { service, match, statuses } = setup()
+    const { service, match, statuses, notices } = setup()
     await service.join('match', ana)
     expect(match.status).toBe('OPEN')
     await service.join('match', beto)
@@ -156,6 +161,7 @@ describe('seats', () => {
 
     await service.leave('match', ana)
     expect(statuses()).toMatchObject({ ana: 'CANCELLED', carla: 'CONFIRMED', admin: 'WAITLISTED' })
+    expect(notices).toContainEqual(['carla', 'SEAT_AVAILABLE'])
     expect(match.status).toBe('FULL')
   })
 
@@ -196,9 +202,10 @@ describe('seats', () => {
 
 describe('guests', () => {
   test('respects the limit per player and leaves with their host', async () => {
-    const { service, statuses } = setup({ maxParticipants: 5 })
+    const { service, notices, statuses } = setup({ maxParticipants: 5 })
     await service.join('match', ana)
     await service.addGuest('match', ana, 'Uno')
+    expect(notices).toContainEqual(['ana', 'GUEST_ADDED'])
     expect(await codeOf(service.addGuest('match', ana, 'Dos'))).toBe('GUEST_LIMIT')
     await service.leave('match', ana)
     expect(statuses()['guest:Uno']).toBe('CANCELLED')

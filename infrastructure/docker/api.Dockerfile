@@ -17,9 +17,11 @@ RUN bun run --filter @fallas-fc/api build
 
 FROM oven/bun:1.4.5-alpine
 WORKDIR /app
-ENV NODE_ENV=production API_PORT=3000
+ENV NODE_ENV=production API_PORT=3000 RECEIPTS_DIR=/data/receipts
 COPY --from=build /repo/apps/api/dist dist
 COPY --from=build /repo/packages/database/migrations migrations
+# Owned by the runtime user, so that a new volume is writable.
+RUN mkdir -p /data/receipts && chown bun:bun /data/receipts
 USER bun
 EXPOSE 3000
 CMD ["bun", "dist/server.js"]

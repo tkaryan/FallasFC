@@ -1,5 +1,5 @@
-import { api } from '#lib/api/client.js'
-import { readResponse } from '#lib/api/response.js'
+import { api, fetchFile } from '#lib/api/client.js'
+import { expectSuccess, readResponse } from '#lib/api/response.js'
 import {
   financialSummarySchema,
   paymentBoardSchema,
@@ -64,3 +64,18 @@ export const confirmPayment = async (paymentId: string) =>
 
 export const rejectPayment = async (paymentId: string) =>
   readResponse(await payment['request-receipt'].$post({ param: { paymentId } }), paymentBoardSchema)
+
+export const uploadReceipt = async (paymentId: string, file: File) => {
+  const body = new FormData()
+  body.set('file', file)
+  return readResponse(
+    await fetchFile(`/payments/${paymentId}/receipts`, { method: 'POST', body }),
+    paymentBoardSchema,
+  )
+}
+
+export const downloadReceipt = async (receiptId: string) => {
+  const response = await fetchFile(`/receipts/${receiptId}/file`)
+  await expectSuccess(response)
+  return response.blob()
+}

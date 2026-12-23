@@ -5,3 +5,4 @@ build/
 bun.lock
 packages/database/migrations/
 CLAUDE.md
+.data/

@@ -9,7 +9,13 @@ import {
   createProfileService,
 } from './modules/players'
 import { createMatchRepository, createMatchService } from './modules/matches'
-import { createPaymentRepository, createPaymentService } from './modules/payments'
+import { createNotificationRepository } from './modules/notifications'
+import {
+  createLocalReceiptStorage,
+  createPaymentRepository,
+  createPaymentService,
+  createSupabaseReceiptStorage,
+} from './modules/payments'
 import {
   createMemberRepository,
   createMemberService,
@@ -20,7 +26,17 @@ import {
 const env = parseEnv(process.env)
 const database = createDatabase(env.DATABASE_URL)
 
+const receiptStorage =
+  env.RECEIPT_STORAGE === 'supabase'
+    ? createSupabaseReceiptStorage({
+        url: env.SUPABASE_URL,
+        secretKey: env.SUPABASE_SECRET_KEY ?? '',
+        bucket: env.SUPABASE_RECEIPTS_BUCKET,
+      })
+    : createLocalReceiptStorage(env.RECEIPTS_DIR)
+
 const app = createApp({
+  notificationRepository: createNotificationRepository(database),
   healthService: createHealthService(createHealthRepository(database)),
   matchService: createMatchService({
     matches: createMatchRepository(database),
@@ -31,6 +47,7 @@ const app = createApp({
     payments: createPaymentRepository(database),
     matches: createMatchRepository(database),
     teams: createTeamRepository(database),
+    storage: receiptStorage,
   }),
   memberService: createMemberService(createMemberRepository(database)),
   paymentAccountRepository: createPaymentAccountRepository(database),
