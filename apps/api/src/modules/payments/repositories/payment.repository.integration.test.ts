@@ -2,7 +2,7 @@ import { createDatabase } from '@fallas-fc/database'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createNotificationRepository } from '../../notifications'
+import { createNotificationRepository, createPushRepository } from '../../notifications'
 import { createMatchRepository, createMatchService } from '../../matches'
 import { createProfileRepository } from '../../players'
 import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
@@ -85,5 +85,27 @@ describe.skipIf(!url)('payments against PostgreSQL', () => {
     expect(await notifications.list(crypto.randomUUID())).toEqual([])
     await notifications.markAllRead(userId)
     expect(await notifications.unreadCount(userId)).toBe(0)
+
+    // A notice for a subscribed user is queued, claimed once and marked as sent.
+    const push = createPushRepository(database)
+    const subscription = {
+      endpoint: `https://fcm.googleapis.com/fcm/send/${userId}`,
+      keys: { p256dh: 'key', auth: 'auth' },
+    }
+    const subscriptionId = await push.subscribe(userId, subscription)
+    expect(await push.subscribe(userId, subscription)).toBe(subscriptionId)
+    await service.sendBack(payment?.id ?? '', owner)
+    await service.uploadReceipt(payment?.id ?? '', owner, png)
+    await service.confirm(payment?.id ?? '', owner)
+    await service.sendBack(payment?.id ?? '', owner)
+
+    const later = new Date(Date.now() + 1000)
+    const claimed = (await push.claim(later, 100, 60_000)).filter((d) =>
+      d.subscriptions.some((s) => s.id === subscriptionId),
+    )
+    expect(claimed.length).toBeGreaterThan(0)
+    expect(await push.claim(later, 100, 60_000)).toEqual([])
+    for (const delivery of claimed) await push.markSent(delivery.id, later)
+    await push.unsubscribe(userId, subscriptionId)
   })
 })

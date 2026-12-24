@@ -1,7 +1,7 @@
 import { schema, type Database } from '@fallas-fc/database'
 import { and, inArray, isNotNull } from 'drizzle-orm'
 
-const { notifications, players } = schema
+const { notificationOutbox, notifications, players, pushSubscriptions } = schema
 
 export interface Notice {
   type: string
@@ -33,5 +33,24 @@ export async function notifyPlayers(tx: Transaction, playerIds: string[], notice
         }
       : [],
   )
-  if (rows.length > 0) await tx.insert(notifications).values(rows)
+  if (rows.length === 0) return
+  const created = await tx
+    .insert(notifications)
+    .values(rows)
+    .returning({ id: notifications.id, userId: notifications.userId })
+
+  // A delivery is queued only for users who asked for push on some device.
+  const subscribed = await tx
+    .selectDistinct({ userId: pushSubscriptions.userId })
+    .from(pushSubscriptions)
+    .where(
+      inArray(
+        pushSubscriptions.userId,
+        created.map((row) => row.userId),
+      ),
+    )
+  const pending = created
+    .filter((row) => subscribed.some(({ userId }) => userId === row.userId))
+    .map((row) => ({ notificationId: row.id, channel: 'WEB_PUSH' as const }))
+  if (pending.length > 0) await tx.insert(notificationOutbox).values(pending)
 }

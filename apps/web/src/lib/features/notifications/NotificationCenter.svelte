@@ -4,6 +4,7 @@
   import { Alert, Button, QueryState } from '#lib/components/index.js'
   import { formatDateTime } from '#lib/utils/date.js'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
+  import PushToggle from './PushToggle.svelte'
   import { createNotificationsQuery, markAllRead, markRead, notificationKeys } from './queries'
 
   const queryClient = useQueryClient()
@@ -16,6 +17,7 @@
 </script>
 
 <h1 class="mb-4 text-2xl font-bold">Avisos</h1>
+<PushToggle />
 {#if action.error}<Alert tone="danger">{apiErrorMessage(action.error)}</Alert>{/if}
 
 {#if notifications.data}

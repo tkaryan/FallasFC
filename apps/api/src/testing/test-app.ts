@@ -55,6 +55,17 @@ export function createTestApp(overrides: Partial<AppDependencies> = {}) {
       uploadReceipt: notUsed,
       receipt: notUsed,
     },
+    push: {
+      publicKey: null,
+      repository: {
+        subscribe: notUsed,
+        unsubscribe: notUsed,
+        removeSubscription: notUsed,
+        claim: notUsed,
+        markSent: notUsed,
+        markFailed: notUsed,
+      },
+    },
     notificationRepository: {
       list: notUsed,
       unreadCount: notUsed,

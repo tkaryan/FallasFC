@@ -9,7 +9,12 @@ import {
   createProfileService,
 } from './modules/players'
 import { createMatchRepository, createMatchService } from './modules/matches'
-import { createNotificationRepository } from './modules/notifications'
+import {
+  createDeliveryService,
+  createNotificationRepository,
+  createPushRepository,
+  createWebPushSender,
+} from './modules/notifications'
 import {
   createLocalReceiptStorage,
   createPaymentRepository,
@@ -35,7 +40,18 @@ const receiptStorage =
       })
     : createLocalReceiptStorage(env.RECEIPTS_DIR)
 
+const pushRepository = createPushRepository(database)
+const vapid =
+  env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+    ? {
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY,
+        subject: env.VAPID_SUBJECT,
+      }
+    : null
+
 const app = createApp({
+  push: { repository: pushRepository, publicKey: vapid?.publicKey ?? null },
   notificationRepository: createNotificationRepository(database),
   healthService: createHealthService(createHealthRepository(database)),
   matchService: createMatchService({
@@ -65,7 +81,25 @@ const app = createApp({
 const server = Bun.serve({ port: env.API_PORT, fetch: app.fetch })
 console.log(`API listening on ${server.url.href}`)
 
+const DELIVERY_INTERVAL_MS = 10_000
+let delivering: Promise<void> | null = null
+const delivery = vapid && createDeliveryService(pushRepository, createWebPushSender(vapid))
+const deliveryTimer =
+  delivery &&
+  setInterval(() => {
+    delivering ??= delivery
+      .deliverPending()
+      .catch((error: unknown) => {
+        console.error('Push delivery failed', error instanceof Error ? error.name : 'unknown')
+      })
+      .finally(() => {
+        delivering = null
+      })
+  }, DELIVERY_INTERVAL_MS)
+
 async function shutdown() {
+  if (deliveryTimer) clearInterval(deliveryTimer)
+  await delivering
   await server.stop()
   await database.$client.close()
   process.exit(0)

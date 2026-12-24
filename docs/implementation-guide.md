@@ -63,6 +63,8 @@ El correo incluido en Supabase tiene un límite muy bajo de envíos: sirve para 
 
 **Comprobantes.** Por defecto se guardan en disco (`apps/api/.data/receipts`; en Docker, el volumen `receipts`). Para usar Supabase Storage, crear un bucket **privado** llamado `receipts` y definir en `apps/api/.env` `RECEIPT_STORAGE=supabase` y `SUPABASE_SECRET_KEY`. Esa clave salta todas las reglas de acceso: nunca va en `apps/web` ni en el repositorio.
 
+**Web Push.** Generar un par de claves con `bun run --cwd apps/api web-push generate-vapid-keys` y definir en `apps/api/.env` `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:` o `https:`). Sin ellas, los avisos solo se ven dentro de la aplicación. En producción necesita HTTPS; en iPhone, además, la aplicación instalada (fase 7).
+
 La base de datos puede seguir siendo la local. Para usar la de Supabase, poner en `DATABASE_URL` la cadena de conexión del _Session pooler_.
 
 ## 4. Ejecutar
@@ -106,6 +108,6 @@ Una rama por fase, desde `main`.
 | 2    | `feat/team-management`                | Equipo administrable                              | Lista     |
 | 3    | `feat/match-management`               | Coordinar un partido real                         | Lista     |
 | 4    | `feat/payment-management`             | Control manual de pagos                           | Lista     |
-| 5    | `feat/payment-receipts-notifications` | Comprobantes y notificaciones sin IA              | Sin Push  |
-| 6    | `feat/ai-receipt-validation`          | Validación automática con revisión de excepciones | Pendiente |
+| 5    | `feat/payment-receipts-notifications` | Comprobantes y notificaciones sin IA              | Lista     |
+| 6    | `feat/ai-receipt-validation`          | Validación automática con revisión de excepciones | Siguiente |
 | 7    | `feat/pwa-production`                 | Fallas FC v1.0                                    | Pendiente |

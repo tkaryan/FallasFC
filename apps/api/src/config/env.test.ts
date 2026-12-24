@@ -28,6 +28,11 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...required, RECEIPT_STORAGE: 'supabase' })).toThrow(/SECRET_KEY/)
   })
 
+  test('accepts the Web Push keys together or not at all', () => {
+    expect(parseEnv({ ...required, VAPID_PUBLIC_KEY: '' }).VAPID_PUBLIC_KEY).toBeUndefined()
+    expect(() => parseEnv({ ...required, VAPID_PUBLIC_KEY: 'key' })).toThrow(/PRIVATE_KEY/)
+  })
+
   test('names every invalid variable without leaking values', () => {
     const parse = () =>
       parseEnv({ ...required, DATABASE_URL: 'mysql://user:top-secret@host/db', API_PORT: 'x' })

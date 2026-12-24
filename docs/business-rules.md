@@ -87,4 +87,6 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Avisos al jugador: inscripción, invitado registrado, pago confirmado o rechazado, comprobante repetido, cupo liberado y partido cancelado.
 - Avisos a administradores: pago por revisar y comprobante repetido.
 - Los invitados sin cuenta no reciben avisos; el de cupo liberado llega a quien los invitó.
-- Web Push está pendiente. Sus entregas pasarán por `notification_outbox`, para que un fallo de envío no afecte al pago.
+- Web Push es opcional por dispositivo. Cada aviso de un usuario suscrito se anota en `notification_outbox` dentro de la misma transacción y se envía después: un fallo de envío no afecta al pago.
+- El envío se reintenta hasta 5 veces con espera creciente; un aviso de más de 24 h ya no se envía.
+- Al cerrar sesión se anula la suscripción del navegador.
