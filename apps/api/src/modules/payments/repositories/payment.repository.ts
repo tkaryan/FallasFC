@@ -46,6 +46,8 @@ export interface PaymentRecord {
   participantIds: string[]
   reviewReason: PaymentReviewReason | null
   receiptIds: string[]
+  /** Stored analysis of the latest receipt, not validated yet. */
+  analysis: unknown
 }
 
 export interface NewReceipt {
@@ -77,7 +79,14 @@ export interface PaymentLedger {
   isOperationConfirmed(method: PaymentMethod, operationNumber: string): Promise<boolean>
   create(payment: NewPayment, actorId: string): Promise<void>
   /** Confirms, or sends back to pending, and records who did it. */
-  setStatus(payment: PaymentRecord, status: 'CONFIRMED' | 'PENDING', actorId: string): Promise<void>
+  setStatus(
+    payment: PaymentRecord,
+    status: 'CONFIRMED' | 'PENDING',
+    /** Null when the system confirms it from the receipt. */
+    actorId: string | null,
+    operationNumber?: string | null,
+  ): Promise<void>
+  setReviewReason(paymentId: string, reason: PaymentReviewReason | null): Promise<void>
   /** Whether this exact image was already attached to another payment. */
   isDuplicateImage(sha256: string, paymentId: string): Promise<boolean>
   /** Attaches the image and leaves the payment waiting for review. */
@@ -163,7 +172,11 @@ export function createPaymentRepository(database: Database): PaymentRepository {
         ),
       )
     const receipts = await executor
-      .select({ id: paymentReceipts.id, paymentId: paymentReceipts.paymentId })
+      .select({
+        id: paymentReceipts.id,
+        paymentId: paymentReceipts.paymentId,
+        analysis: paymentReceipts.analysis,
+      })
       .from(paymentReceipts)
       .where(
         inArray(
@@ -175,6 +188,7 @@ export function createPaymentRepository(database: Database): PaymentRepository {
     return rows.map((row) => ({
       ...row,
       receiptIds: receipts.filter((r) => r.paymentId === row.id).map((r) => r.id),
+      analysis: receipts.findLast((r) => r.paymentId === row.id)?.analysis ?? null,
       participantIds: allocations
         .filter((allocation) => allocation.paymentId === row.id)
         .map((allocation) => allocation.participantId),
@@ -306,7 +320,11 @@ export function createPaymentRepository(database: Database): PaymentRepository {
 
           notify: (playerIds, notice) => notifyPlayers(tx, playerIds, { ...notice, matchId }),
 
-          async setStatus(payment, status, actorId) {
+          async setReviewReason(paymentId, reviewReason) {
+            await tx.update(payments).set({ reviewReason }).where(eq(payments.id, paymentId))
+          },
+
+          async setStatus(payment, status, actorId, operationNumber) {
             const confirmed = status === 'CONFIRMED'
             await tx
               .update(payments)
@@ -315,7 +333,8 @@ export function createPaymentRepository(database: Database): PaymentRepository {
                 confirmedById: confirmed ? actorId : null,
                 reviewReason: null,
                 confirmedAt: confirmed ? new Date() : null,
-                verificationMethod: confirmed ? 'MANUAL' : null,
+                verificationMethod: confirmed ? (actorId ? 'MANUAL' : 'AUTOMATIC') : null,
+                ...(operationNumber ? { operationNumber } : {}),
               })
               .where(eq(payments.id, payment.id))
             await tx.insert(paymentHistory).values({

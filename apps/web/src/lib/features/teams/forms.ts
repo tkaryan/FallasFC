@@ -39,9 +39,11 @@ export const settingsFormSchema = z
     PLIN: z.boolean(),
     CASH: z.boolean(),
     TRANSFER: z.boolean(),
+    paymentValidationMode: teamSettingsSchema.shape.paymentValidationMode,
   })
-  .transform(({ defaultGuestLimit, ...enabled }) => ({
+  .transform(({ defaultGuestLimit, paymentValidationMode, ...enabled }) => ({
     defaultGuestLimit,
+    paymentValidationMode,
     paymentMethods: paymentMethodSchema.options.filter((method) => enabled[method]),
   }))
   .refine((settings) => settings.paymentMethods.length > 0, {
@@ -49,7 +51,12 @@ export const settingsFormSchema = z
     error: 'Elige al menos un método de pago.',
   })
 
-export const toSettingsValues = ({ defaultGuestLimit, paymentMethods }: TeamSettings) => ({
+export const toSettingsValues = ({
+  defaultGuestLimit,
+  paymentMethods,
+  paymentValidationMode,
+}: TeamSettings) => ({
+  paymentValidationMode,
   defaultGuestLimit: String(defaultGuestLimit),
   YAPE: paymentMethods.includes('YAPE'),
   PLIN: paymentMethods.includes('PLIN'),

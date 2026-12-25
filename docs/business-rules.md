@@ -76,7 +76,9 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Se guardan en almacenamiento privado. Solo los ven quien pagó y los administradores del equipo.
 - Subir un comprobante deja el pago en Revisión, también uno rechazado si nadie más cubrió a esos jugadores.
 - Una imagen ya usada en otro pago se marca como comprobante repetido.
-- Con IA: 3 intentos automáticos por participante y partido (fase 6).
+- Con IA (equipos con revisión "Con ayuda de IA", partidos creados después): se analizan hasta 3 imágenes por pago, con 3 intentos cada una y un límite diario.
+- Por defecto la IA solo sugiere y confirma un administrador. `AI_AUTO_CONFIRM=true` confirma cuando no falla ninguna regla: importe exacto, destinatario de la cuenta del equipo (nombre y, si el comprobante los muestra, los 3 últimos dígitos del celular), operación no usada y fecha entre 7 días antes de declarar y hoy.
+- Con un modelo gratuito solo se usan comprobantes ficticios: la anonimización de capturas reales está pendiente.
 - La IA solo extrae datos; las reglas del backend deciden si se confirma.
 - Pasan a Revisión: comprobante ilegible, importe distinto, destinatario incorrecto, fecha incoherente, operación duplicada o fallo del análisis.
 - No se envían comprobantes con datos personales a servicios de IA gratuitos: primero OCR local y, si hace falta, una imagen anonimizada.

@@ -10,6 +10,7 @@ import { ApiException } from '../../../shared/api-exception'
 import { SEATED, type MatchRecord, type MatchRepository } from '../../matches'
 import type { TeamRepository } from '../../teams'
 import type { Debtor, PaymentRecord, PaymentRepository } from '../repositories/payment.repository'
+import { storedAnalysisSchema } from '../analysis/stored-analysis'
 import type { ReceiptStorage } from '../storage/receipt-storage'
 import { fromCents, sumCents, toCents } from './money'
 import { detectImageType, sha256Of } from './receipt-file'
@@ -58,6 +59,13 @@ function coverage(payments: PaymentRecord[], participantId: string) {
 /** A player pays for themselves and for the guests they brought. */
 const paysFor = (participant: Debtor, playerId: string) =>
   participant.playerId === playerId || participant.invitedById === playerId
+
+function analysisView(stored: unknown) {
+  const analysis = storedAnalysisSchema.safeParse(stored).data
+  if (!analysis) return null
+  const pending = analysis.state === 'RUNNING' || analysis.state === 'RETRY'
+  return { pending, reading: analysis.reading ?? null }
+}
 
 export function createPaymentService({
   payments,
@@ -133,6 +141,7 @@ export function createPaymentService({
           createdAt: p.createdAt.toISOString(),
           reviewReason: p.reviewReason,
           receiptIds: p.receiptIds,
+          analysis: canManage ? analysisView(p.analysis) : null,
           canUpload:
             acceptsPayments &&
             p.status !== 'CONFIRMED' &&

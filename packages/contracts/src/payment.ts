@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { receiptReadingSchema } from './receipt'
 import {
   paymentMethodSchema,
   paymentReviewReasonSchema,
@@ -53,6 +54,8 @@ export const paymentSchema = z.object({
   /** Receipt images, oldest first. */
   receiptIds: z.array(z.uuid()),
   canUpload: z.boolean(),
+  /** What the AI read in the latest receipt. Only sent to administrators. */
+  analysis: z.object({ pending: z.boolean(), reading: receiptReadingSchema.nullable() }).nullable(),
 })
 export type Payment = z.infer<typeof paymentSchema>
 

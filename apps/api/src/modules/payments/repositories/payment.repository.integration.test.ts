@@ -1,4 +1,5 @@
-import { createDatabase } from '@fallas-fc/database'
+import { eq } from 'drizzle-orm'
+import { createDatabase, schema } from '@fallas-fc/database'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,8 @@ import { createNotificationRepository, createPushRepository } from '../../notifi
 import { createMatchRepository, createMatchService } from '../../matches'
 import { createProfileRepository } from '../../players'
 import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
+import { createAnalysisService, type AnalysisDependencies } from '../services/analysis.service'
+import { createAnalysisRepository } from './analysis.repository'
 import { createPaymentService } from '../services/payment.service'
 import { createLocalReceiptStorage } from '../storage/receipt-storage'
 import { createPaymentRepository } from './payment.repository'
@@ -74,11 +77,71 @@ describe.skipIf(!url)('payments against PostgreSQL', () => {
     expect(await service.summary(match.id, owner)).toMatchObject({ confirmed: '16.20' })
 
     await service.sendBack(payment?.id ?? '', owner)
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7])
+    // Unique per run: an image already used elsewhere is flagged and never analyzed.
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    const png = new Uint8Array([...signature, ...new TextEncoder().encode(crypto.randomUUID())])
     const board = await service.uploadReceipt(payment?.id ?? '', owner, png)
     const [receiptId] = board.payments[0]?.receiptIds ?? []
     const { content } = await service.receipt(receiptId ?? '', owner)
     expect(new Uint8Array(await content.arrayBuffer())).toEqual(png)
+
+    // The analysis claims the new receipt once and confirms as the system.
+    const analyses = createAnalysisRepository(database)
+    await database
+      .update(schema.matches)
+      .set({ paymentValidationMode: 'AI_ASSISTED' })
+      .where(eq(schema.matches.id, match.id))
+    const dependencies: AnalysisDependencies = {
+      analyzer: {
+        model: 'fake',
+        analyze: () =>
+          Promise.resolve({
+            isReceipt: true,
+            provider: 'YAPE',
+            amount: 16.2,
+            currency: 'PEN',
+            recipientName: 'Nadie Conocido',
+            recipientPhoneDigits: null,
+            operationNumber: '999',
+            transactionDate: new Date().toISOString().slice(0, 10),
+            transactionStatus: 'SUCCESS',
+          }),
+      },
+      analyses,
+      payments: createPaymentRepository(database),
+      matches,
+      storage: createLocalReceiptStorage(join(tmpdir(), 'fallas-fc-receipts-test')),
+      autoConfirm: true,
+      dailyLimit: 1000,
+    }
+    const paymentId = payment?.id ?? ''
+    // Regression: the stored state must be readable by SQL, or retries and limits do nothing.
+    const since = new Date(Date.now() - 60_000)
+    const afterLease = new Date(Date.now() + 10 * 60_000)
+    let job = await analyses.claim(new Date(), 60_000, 'fake')
+    while (job && job.paymentId !== paymentId)
+      job = await analyses.claim(new Date(), 60_000, 'fake')
+    expect(job?.previous).toBeNull()
+    expect(await analyses.startedSince(since)).toBeGreaterThan(0)
+    let retried = await analyses.claim(afterLease, 60_000, 'fake')
+    while (retried && retried.paymentId !== paymentId) {
+      retried = await analyses.claim(afterLease, 60_000, 'fake')
+    }
+    expect(retried?.previous).toMatchObject({ state: 'RUNNING', attempts: 1 })
+
+    // Once its lease is over it is analyzed; the recipient does not match, so it stays in review.
+    const muchLater = new Date(afterLease.getTime() + 10 * 60_000)
+    const retry = createAnalysisService({ ...dependencies, clock: () => muchLater })
+    let analyzed = await service.board(match.id, owner)
+    for (let i = 0; i < 50 && analyzed.payments[0]?.analysis?.pending !== false; i++) {
+      await retry.analyzeNext()
+      analyzed = await service.board(match.id, owner)
+    }
+    expect(analyzed.payments[0]?.analysis).toMatchObject({ pending: false })
+    expect(analyzed.payments[0]).toMatchObject({
+      status: 'REVIEW',
+      reviewReason: 'INVALID_RECIPIENT',
+    })
 
     const notifications = createNotificationRepository(database)
     expect(await notifications.unreadCount(userId)).toBeGreaterThan(0)

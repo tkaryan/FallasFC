@@ -69,6 +69,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
           for (const id of playerIds) notices.push([id, notice.type])
           return Promise.resolve()
         },
+        setReviewReason: () => Promise.resolve(),
         isDuplicateImage: (sha256, paymentId) =>
           Promise.resolve((hashes.get(sha256) ?? paymentId) !== paymentId),
         addReceipt: (payment, receipt, reviewReason) => {
@@ -102,6 +103,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
             participantIds: allocations.map((a) => a.participantId),
             reviewReason: null,
             receiptIds: [],
+            analysis: null,
           })
           return Promise.resolve()
         },

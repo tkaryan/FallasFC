@@ -9,7 +9,8 @@
     "dev": "cd ../.. && bun --watch --env-file=apps/api/.env --env-file=apps/api/.env.local apps/api/src/server.ts",
     "build": "bun build src/server.ts ../../packages/database/src/migrate.ts --target=bun --outdir=dist --entry-naming=[name].js",
     "start": "bun dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ai:check": "bun src/scripts/check-receipt.ts"
   },
   "dependencies": {
     "@fallas-fc/contracts": "workspace:*",

@@ -6,6 +6,11 @@ const optional = z
   .transform((value) => value || undefined)
   .optional()
 
+const flag = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true')
+
 const envSchema = z
   .object({
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -22,6 +27,14 @@ const envSchema = z
     RECEIPTS_DIR: z.string().min(1).default('.data/receipts'),
     SUPABASE_SECRET_KEY: z.string().min(1).optional(),
     SUPABASE_RECEIPTS_BUCKET: z.string().min(1).default('receipts'),
+    /** Reading of receipts. `none` keeps the review fully manual. */
+    AI_PROVIDER: z.enum(['none', 'openrouter']).default('none'),
+    AI_MODEL: optional,
+    OPENROUTER_API_KEY: optional,
+    AI_AUTO_CONFIRM: flag,
+    AI_DAILY_LIMIT: z.coerce.number().int().min(1).default(50),
+    /** Free models may keep what they receive: only fictitious receipts are allowed. */
+    AI_TEST_DATA_ONLY: flag,
     /** Web Push. Without the three values, notices are only shown inside the app. */
     VAPID_PUBLIC_KEY: optional,
     VAPID_PRIVATE_KEY: optional,
@@ -32,6 +45,18 @@ const envSchema = z
   })
   .refine((env) => env.RECEIPT_STORAGE !== 'supabase' || env.SUPABASE_SECRET_KEY, {
     path: ['SUPABASE_SECRET_KEY'],
+  })
+  .superRefine((env, context) => {
+    if (env.AI_PROVIDER === 'openrouter') {
+      const require = (name: string, message: string) => {
+        context.addIssue({ code: 'custom', path: [name], message })
+      }
+      if (!env.OPENROUTER_API_KEY) require('OPENROUTER_API_KEY', 'Required')
+      if (!env.AI_MODEL) require('AI_MODEL', 'Required')
+      if (env.AI_MODEL?.endsWith(':free') && !env.AI_TEST_DATA_ONLY) {
+        require('AI_TEST_DATA_ONLY', 'Required for free models')
+      }
+    }
   })
   .superRefine((env, context) => {
     const names = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] as const

@@ -43,6 +43,11 @@
     <p class="text-sm text-danger">{REVIEW_REASON_LABELS[payment.reviewReason]}</p>
   {/if}
   <Receipts {matchId} {payment} />
+  {#if payment.analysis?.pending}
+    <p class="text-sm text-muted">La IA está leyendo el comprobante…</p>
+  {:else if payment.analysis?.reading}
+    {@render aiReading(payment.analysis.reading)}
+  {/if}
   {#if action.error}<Alert tone="danger">{apiErrorMessage(action.error)}</Alert>{/if}
   <div class="mt-2 flex flex-wrap gap-2">
     {#if canManage && payment.status === 'REVIEW'}
@@ -76,3 +81,11 @@
   </div>
   {#if showsHistory}<PaymentHistory {matchId} paymentId={payment.id} />{/if}
 </li>
+
+{#snippet aiReading(reading: NonNullable<NonNullable<Payment['analysis']>['reading']>)}
+  <p class="text-sm text-muted">
+    La IA leyó: {reading.amount === null ? 'sin importe' : soles(reading.amount.toFixed(2))} a
+    {reading.recipientName ?? 'destinatario ilegible'} · operación
+    {reading.operationNumber ?? '—'} · {reading.transactionDate ?? 'sin fecha'}
+  </p>
+{/snippet}

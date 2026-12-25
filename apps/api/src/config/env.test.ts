@@ -16,6 +16,10 @@ describe('parseEnv', () => {
       RECEIPT_STORAGE: 'local',
       RECEIPTS_DIR: '.data/receipts',
       SUPABASE_RECEIPTS_BUCKET: 'receipts',
+      AI_PROVIDER: 'none',
+      AI_AUTO_CONFIRM: false,
+      AI_DAILY_LIMIT: 50,
+      AI_TEST_DATA_ONLY: false,
     })
   })
 
@@ -31,6 +35,17 @@ describe('parseEnv', () => {
   test('accepts the Web Push keys together or not at all', () => {
     expect(parseEnv({ ...required, VAPID_PUBLIC_KEY: '' }).VAPID_PUBLIC_KEY).toBeUndefined()
     expect(() => parseEnv({ ...required, VAPID_PUBLIC_KEY: 'key' })).toThrow(/PRIVATE_KEY/)
+  })
+
+  test('accepts a free model only for fictitious receipts', () => {
+    const ai = {
+      ...required,
+      AI_PROVIDER: 'openrouter',
+      AI_MODEL: 'some/model:free',
+      OPENROUTER_API_KEY: 'key',
+    }
+    expect(() => parseEnv(ai)).toThrow(/AI_TEST_DATA_ONLY/)
+    expect(parseEnv({ ...ai, AI_TEST_DATA_ONLY: 'true' }).AI_AUTO_CONFIRM).toBe(false)
   })
 
   test('names every invalid variable without leaking values', () => {

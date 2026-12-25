@@ -63,6 +63,23 @@ El correo incluido en Supabase tiene un límite muy bajo de envíos: sirve para 
 
 **Comprobantes.** Por defecto se guardan en disco (`apps/api/.data/receipts`; en Docker, el volumen `receipts`). Para usar Supabase Storage, crear un bucket **privado** llamado `receipts` y definir en `apps/api/.env` `RECEIPT_STORAGE=supabase` y `SUPABASE_SECRET_KEY`. Esa clave salta todas las reglas de acceso: nunca va en `apps/web` ni en el repositorio.
 
+**Lectura con IA (opcional).** En `apps/api/.env`:
+
+```dotenv
+AI_PROVIDER=openrouter
+AI_MODEL=google/gemma-4-31b-it:free
+OPENROUTER_API_KEY=tu_clave
+AI_TEST_DATA_ONLY=true
+```
+
+Probar el modelo con un comprobante ficticio:
+
+```bash
+bun run --cwd apps/api ai:check test-receipts/yape-ficticio.png
+```
+
+Después, en la configuración del equipo, elegir "Con ayuda de IA" y crear un partido nuevo. Para cambiar de modelo basta con `AI_MODEL` (cualquiera de OpenRouter que acepte imágenes). Un modelo gratuito puede guardar lo que recibe: nunca usar con él comprobantes reales.
+
 **Web Push.** Generar un par de claves con `bun run --cwd apps/api web-push generate-vapid-keys` y definir en `apps/api/.env` `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:` o `https:`). Sin ellas, los avisos solo se ven dentro de la aplicación. En producción necesita HTTPS; en iPhone, además, la aplicación instalada (fase 7).
 
 La base de datos puede seguir siendo la local. Para usar la de Supabase, poner en `DATABASE_URL` la cadena de conexión del _Session pooler_.

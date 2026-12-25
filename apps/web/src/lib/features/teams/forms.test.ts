@@ -25,6 +25,7 @@ describe('team forms', () => {
     expect(settingsFormSchema.parse(settings)).toEqual({
       defaultGuestLimit: 2,
       paymentMethods: ['YAPE', 'CASH'],
+      paymentValidationMode: 'MANUAL',
     })
   })
 

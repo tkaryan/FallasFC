@@ -12,3 +12,4 @@ docs
 *.md
 **/*.md
 **/.data
+**/test-receipts/real*

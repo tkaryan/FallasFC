@@ -1,6 +1,6 @@
 <script lang="ts">
   import { apiErrorMessage } from '#lib/api/response.js'
-  import { Alert, Form, TextField } from '#lib/components/index.js'
+  import { Alert, Form, SelectField, TextField } from '#lib/components/index.js'
   import { createForm } from '#lib/utils/form.svelte.js'
   import { paymentMethodSchema, type TeamSettings } from '@fallas-fc/contracts'
   import { useQueryClient } from '@tanstack/svelte-query'
@@ -51,4 +51,11 @@
       <p class="text-sm text-danger">{form.errors.paymentMethods}</p>
     {/if}
   </fieldset>
+  <SelectField
+    label="Revisión de comprobantes (partidos nuevos)"
+    name="paymentValidationMode"
+    options={{ MANUAL: 'Manual', AI_ASSISTED: 'Con ayuda de IA' }}
+    bind:value={form.values.paymentValidationMode}
+    error={form.errors.paymentValidationMode}
+  />
 </Form>

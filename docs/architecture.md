@@ -25,7 +25,7 @@ infrastructure/docker/ Imágenes de producción
 
 ## Módulos de la API
 
-`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos), `matches` (partidos, inscripciones e invitaciones) `payments` (deudas, pagos, comprobantes y auditoría) y `notifications` (avisos y envío Web Push: la API procesa la cola cada 10 s y solo envía a los servicios push de los navegadores conocidos). Los comprobantes se guardan tras la interfaz `ReceiptStorage`: en disco (`local`) o en un bucket privado de Supabase (`supabase`), y solo se descargan a través de la API. `players` sirve de referencia:
+`health` (estado), `auth` (identidad), `players` (perfil), `teams` (equipos y permisos), `matches` (partidos, inscripciones e invitaciones) `payments` (deudas, pagos, comprobantes y auditoría) y `notifications` (avisos y envío Web Push: la API procesa la cola cada 10 s y solo envía a los servicios push de los navegadores conocidos). Los comprobantes se guardan tras la interfaz `ReceiptStorage`: en disco (`local`) o en un bucket privado de Supabase (`supabase`), y solo se descargan a través de la API. La lectura con IA está tras la interfaz `ReceiptAnalyzer` (hoy, OpenRouter): la API analiza en segundo plano, un comprobante cada vez, valida la respuesta con Zod y las reglas del backend deciden. `players` sirve de referencia:
 
 ```text
 modules/players/
