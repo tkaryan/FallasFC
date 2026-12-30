@@ -42,24 +42,25 @@ El límite de cupos y de invitados se comprobará en el backend (fase 3).
 
 Todas existen salvo `payment_events`, prevista para la V1.1.
 
-| Tabla                 | Responsabilidad                  |
-| --------------------- | -------------------------------- |
-| `users`               | Cuenta vinculada a Supabase Auth |
-| `players`             | Información deportiva y personal |
-| `teams`               | Equipos                          |
-| `team_members`        | Integrantes y roles              |
-| `team_settings`       | Configuración del equipo         |
-| `matches`             | Partidos                         |
-| `match_participants`  | Participantes e invitados        |
-| `invitations`         | Enlaces de invitación            |
-| `match_stats`         | Goles y asistencias por partido  |
-| `mvp_votes`           | Votos al MVP                     |
-| `payment_accounts`    | Cuentas receptoras               |
-| `payments`            | Pagos                            |
-| `payment_allocations` | Distribución de importes         |
-| `payment_receipts`    | Comprobantes                     |
-| `payment_history`     | Auditoría de pagos               |
-| `notifications`       | Notificaciones internas          |
-| `notification_outbox` | Entregas pendientes              |
-| `push_subscriptions`  | Suscripciones Web Push           |
-| `payment_events`      | Integraciones bancarias (V1.1)   |
+| Tabla                 | Responsabilidad                   |
+| --------------------- | --------------------------------- |
+| `users`               | Cuenta vinculada a Supabase Auth  |
+| `players`             | Información deportiva y personal  |
+| `teams`               | Equipos                           |
+| `team_members`        | Integrantes y roles               |
+| `team_settings`       | Configuración del equipo          |
+| `matches`             | Partidos                          |
+| `match_participants`  | Participantes e invitados         |
+| `invitations`         | Enlaces de invitación             |
+| `match_stats`         | Goles y asistencias por partido   |
+| `mvp_votes`           | Votos al MVP                      |
+| `skill_ratings`       | Puntajes de habilidades, de 1 a 5 |
+| `payment_accounts`    | Cuentas receptoras                |
+| `payments`            | Pagos                             |
+| `payment_allocations` | Distribución de importes          |
+| `payment_receipts`    | Comprobantes                      |
+| `payment_history`     | Auditoría de pagos                |
+| `notifications`       | Notificaciones internas           |
+| `notification_outbox` | Entregas pendientes               |
+| `push_subscriptions`  | Suscripciones Web Push            |
+| `payment_events`      | Integraciones bancarias (V1.1)    |

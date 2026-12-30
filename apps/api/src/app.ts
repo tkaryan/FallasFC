@@ -18,7 +18,7 @@ import {
   type PlayerRepository,
   type ProfileService,
 } from './modules/players'
-import { createStatsRoutes, type StatsService } from './modules/stats'
+import { createStatsRoutes, type CardService, type StatsService } from './modules/stats'
 import {
   createRequireTeamRole,
   createTeamRoutes,
@@ -28,6 +28,7 @@ import {
 } from './modules/teams'
 
 export interface AppDependencies {
+  cardService: CardService
   healthService: HealthService
   matchService: MatchService
   memberService: MemberService
@@ -45,6 +46,7 @@ export interface AppDependencies {
 }
 
 export function createApp({
+  cardService,
   healthService,
   matchService,
   memberService,
@@ -86,13 +88,20 @@ export function createApp({
     paymentAccountRepository,
   })
 
-  const stats = createStatsRoutes(requireAuth, requireTeamRole, profileService, statsService)
+  const stats = createStatsRoutes(
+    requireAuth,
+    requireTeamRole,
+    profileService,
+    statsService,
+    cardService,
+  )
 
   // Keep routes chained: Hono RPC infers the client types from this expression.
   return app
     .route('/health', createHealthRoutes(healthService))
     .route('/api/v1/me', createMeRoutes(profileService, requireAuth))
     .route('/api/v1/players', createPlayerRoutes(playerRepository, requireAuth))
+    .route('/api/v1/players', stats.playerCards)
     .route('/api/v1/teams', teamRoutes)
     .route('/api/v1/teams', match.teamMatches)
     .route('/api/v1/teams', stats.teamRanking)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { matchFormSchema, toMatchValues } from './forms'
+import { matchFormSchema, suggestedPrice, toMatchValues } from './forms'
 
 const filled = {
   ...toMatchValues(),
@@ -20,6 +20,12 @@ describe('match form', () => {
       maxParticipants: 14,
       guestLimit: undefined,
     })
+  })
+
+  test('suggests a price from the cost and the seats', () => {
+    expect(suggestedPrice({ reservationCost: ' 100 ', maxParticipants: '14' })).toBe('7.20')
+    expect(suggestedPrice({ reservationCost: '100', maxParticipants: '' })).toBeNull()
+    expect(suggestedPrice({ reservationCost: '', maxParticipants: '14' })).toBeNull()
   })
 
   test('rejects an end before the start', () => {

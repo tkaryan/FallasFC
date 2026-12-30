@@ -28,6 +28,10 @@ export function createProfileRepository(database: Database): ProfileRepository {
           nickname: players.nickname,
           phone: players.phone,
           preferredPosition: players.preferredPosition,
+          skinTone: players.skinTone,
+          hairStyle: players.hairStyle,
+          hairColor: players.hairColor,
+          jerseyNumber: players.jerseyNumber,
         })
         .from(users)
         .innerJoin(players, eq(players.userId, users.id))

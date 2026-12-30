@@ -71,14 +71,19 @@
 </script>
 
 <section class="mt-8" aria-labelledby="members">
-  <h2 id="members" class="mb-3 text-lg font-semibold">Integrantes</h2>
+  <h2 id="members" class="mb-3">Integrantes</h2>
   {#if failure}<Alert tone="danger">{apiErrorMessage(failure)}</Alert>{/if}
 
   {#if members.data}
     <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
       {#each members.data as member (member.id)}
         <li class="p-3">
-          <p class="font-medium">{member.nickname ?? member.fullName}</p>
+          <a
+            class="inline-flex min-h-11 items-center font-medium underline decoration-line underline-offset-4"
+            href={resolve('/(app)/players/[playerId]', { playerId: member.playerId })}
+          >
+            {member.nickname ?? member.fullName}
+          </a>
           <p class="text-sm text-muted">
             {ROLE_LABELS[member.role]}{member.email ? ` · ${member.email}` : ''}
           </p>

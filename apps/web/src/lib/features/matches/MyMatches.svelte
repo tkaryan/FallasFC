@@ -7,7 +7,7 @@
 </script>
 
 <section class="mt-6" aria-labelledby="my-matches">
-  <h2 id="my-matches" class="mb-3 text-lg font-semibold">Próximos partidos</h2>
+  <h2 id="my-matches" class="mb-3">Próximos partidos</h2>
   {#if matches.data}
     {#if matches.data.length === 0}
       <p class="text-muted">No tienes partidos por jugar.</p>

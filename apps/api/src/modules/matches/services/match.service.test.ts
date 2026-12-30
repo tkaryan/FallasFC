@@ -99,6 +99,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
     listForPlayer: () => Promise.resolve([]),
     recipient: () => Promise.resolve(null),
     locked: (_, work) => work(locked),
+    closeDue: () => Promise.resolve(),
     createInvitation: ({ token, createdById, expiresAt, participantId }) => {
       tokens.set(token, { createdById, expiresAt, participantId })
       return Promise.resolve()
@@ -264,10 +265,32 @@ describe('permissions and states', () => {
     ['CLOSED', 'FINISHED', 'OK'],
     ['OPEN', 'FINISHED', 'INVALID_STATUS'],
     ['DRAFT', 'CLOSED', 'INVALID_STATUS'],
+    ['CLOSED', 'OPEN', 'OK'],
+    ['FINISHED', 'CANCELLED', 'OK'],
+    ['FINISHED', 'OPEN', 'INVALID_STATUS'],
     ['CANCELLED', 'OPEN', 'MATCH_OVER'],
   ])('%s to %s answers %s', async (from, status, expected) => {
     const { service } = setup({ status: from })
     expect(await codeOf(service.update('match', admin, { status }))).toBe(expected)
+  })
+})
+
+describe('after the match', () => {
+  test('costs can still be settled, nothing else', async () => {
+    const { service, match } = setup({ status: 'FINISHED' })
+    await service.update('match', admin, { reservationCost: '100', pricePerPerson: '12.50' })
+    expect(match).toMatchObject({ pricePerPerson: '12.50', status: 'FINISHED' })
+    expect(await codeOf(service.update('match', admin, { name: 'Otro' }))).toBe('MATCH_OVER')
+    expect(await codeOf(service.update('match', ana, { pricePerPerson: '1' }))).toBe('FORBIDDEN')
+  })
+
+  test('administrators can take out whoever did not come', async () => {
+    const { service, match, statuses } = setup()
+    await service.join('match', ana)
+    match.status = 'FINISHED'
+    expect(await codeOf(service.removeParticipant('match', 'p1', beto))).toBe('FORBIDDEN')
+    await service.removeParticipant('match', 'p1', admin)
+    expect(statuses()).toEqual({ ana: 'CANCELLED' })
   })
 })
 

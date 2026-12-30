@@ -6,6 +6,7 @@ import {
   paymentStatusSchema,
   paymentValidationModeSchema,
   playerPositionSchema,
+  playerSkillSchema,
   receiptSourceSchema,
   teamRoleSchema,
   verificationMethodSchema,
@@ -15,6 +16,7 @@ import { pgEnum } from 'drizzle-orm/pg-core'
 
 export const teamRole = pgEnum('team_role', teamRoleSchema.enum)
 export const playerPosition = pgEnum('player_position', playerPositionSchema.enum)
+export const playerSkill = pgEnum('player_skill', playerSkillSchema.enum)
 export const matchStatus = pgEnum('match_status', matchStatusSchema.enum)
 export const participantStatus = pgEnum('participant_status', participantStatusSchema.enum)
 export const paymentStatus = pgEnum('payment_status', paymentStatusSchema.enum)

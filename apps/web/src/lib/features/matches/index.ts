@@ -1,5 +1,7 @@
 export { default as EditMatch } from './EditMatch.svelte'
 export { default as InvitationPanel } from './InvitationPanel.svelte'
+export { default as MatchHeader } from './MatchHeader.svelte'
+export { default as MatchPlayers } from './MatchPlayers.svelte'
 export { default as MatchPanel } from './MatchPanel.svelte'
 export { default as MyMatches } from './MyMatches.svelte'
 export { default as NewMatch } from './NewMatch.svelte'

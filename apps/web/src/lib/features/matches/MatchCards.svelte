@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
-  import { formatDateTime } from '#lib/utils/date.js'
+  import { formatDay, formatTime } from '#lib/utils/date.js'
   import type { MatchSummary } from '@fallas-fc/contracts'
   import { MATCH_STATUS_LABELS, money } from './labels'
 
@@ -9,20 +9,30 @@
 
 <ul class="space-y-2">
   {#each matches as match (match.id)}
+    {@const { day, month } = formatDay(match.startsAt)}
     <li>
       <a
-        class="block rounded-sm border border-l-4 border-line border-l-pitch bg-surface p-4 hover:bg-sage focus-visible:outline-pitch"
+        class="flex overflow-hidden rounded-lg border border-line bg-surface hover:border-pitch focus-visible:outline-2 focus-visible:outline-pitch"
         href={resolve('/(app)/matches/[matchId]', { matchId: match.id })}
       >
-        <span class="flex justify-between gap-3">
-          <span class="min-w-0 text-xl font-bold break-words text-pitch">{match.name}</span>
-          <span class="text-sm text-muted">{MATCH_STATUS_LABELS[match.status]}</span>
-        </span>
-        <span class="block text-sm text-muted">
-          {formatDateTime(match.startsAt)} · {match.venueName}
-        </span>
-        <span class="block text-sm text-muted">
-          {match.confirmedCount}/{match.maxParticipants} · {money(match.pricePerPerson)} · {match.teamName}
+        <time
+          class="flex w-16 shrink-0 flex-col items-center justify-center bg-pitch font-poster leading-none text-white"
+          datetime={match.startsAt}
+        >
+          <span class="text-3xl font-extrabold">{day}</span>
+          <span class="mt-1">{month}</span>
+        </time>
+        <span class="min-w-0 flex-1 p-3">
+          <span class="block font-poster text-xl leading-tight font-bold break-words">
+            {match.name}
+          </span>
+          <span class="block text-sm text-muted">
+            {formatTime(match.startsAt)} · {match.venueName} · {match.teamName}
+          </span>
+          <span class="block text-sm">
+            {MATCH_STATUS_LABELS[match.status]} · {match.confirmedCount}/{match.maxParticipants}
+            · {money(match.pricePerPerson)}
+          </span>
         </span>
       </a>
     </li>

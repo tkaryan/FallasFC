@@ -48,7 +48,7 @@ export function mvpWinners(appearances: Appearance[], now: Date): Set<string> {
 /** Being in the list is not playing: attendance, a goal or an assist proves it. */
 const played = (a: Appearance) => a.attended || a.goals > 0 || a.assists > 0
 
-function totals(appearances: Appearance[], winners: Set<string>) {
+export function totals(appearances: Appearance[], winners: Set<string>) {
   return {
     played: appearances.filter(played).length,
     goals: appearances.reduce((sum, a) => sum + a.goals, 0),
@@ -93,24 +93,29 @@ export function createStatsService({
       players,
       own,
       at,
-      canRecord: canManage && counts && match.startsAt <= at,
+      /** Players fix their own numbers until the voting closes; administrators, always. */
+      canEdit: (playerId: string) =>
+        counts &&
+        match.startsAt <= at &&
+        (canManage || (playerId === viewer.playerId && at < closesAt(match.endsAt))),
       state,
     }
   }
 
   return {
     async match(matchId, viewer) {
-      const { match, players, own, at, canRecord, state } = await load(matchId, viewer)
+      const { match, players, own, at, canEdit, state } = await load(matchId, viewer)
       const votes = await stats.votes(matchId)
       const canVote = state === 'OPEN' && own !== undefined
       return {
-        canRecord,
         players: players.map((p) => ({
           participantId: p.participantId,
           name: p.name,
           isSelf: p.playerId === viewer.playerId,
           goals: p.goals,
           assists: p.assists,
+          avatar: p.avatar,
+          canEdit: canEdit(p.playerId),
           canVoteFor: canVote && p.participantId !== own.participantId,
         })),
         voting: {
@@ -126,16 +131,15 @@ export function createStatsService({
     },
 
     async record(matchId, participantId, viewer, values) {
-      const { players, canRecord } = await load(matchId, viewer)
-      if (!canRecord) {
+      const { players, canEdit } = await load(matchId, viewer)
+      const target = players.find((p) => p.participantId === participantId)
+      if (!target) throw fail(409, 'NOT_A_PLAYER', 'Esa persona no jugó este partido.')
+      if (!canEdit(target.playerId)) {
         throw fail(
           403,
           'FORBIDDEN',
-          'Un administrador registra los datos cuando empieza el partido.',
+          'Solo puedes registrar tus datos, y hasta que cierre la votación.',
         )
-      }
-      if (!players.some((p) => p.participantId === participantId)) {
-        throw fail(409, 'NOT_A_PLAYER', 'Esa persona no jugó este partido.')
       }
       await stats.record(participantId, values)
     },
@@ -160,15 +164,18 @@ export function createStatsService({
       const appearances = await stats.appearances({ teamId }, at)
       const winners = mvpWinners(appearances, at)
       // A guest without an account is a new person in every match, so is left out.
-      const byPlayer = new Map<string, Appearance[]>()
+      const byPlayer = new Map<string, [Appearance, ...Appearance[]]>()
       for (const a of appearances.filter((a) => a.hasAccount)) {
-        byPlayer.set(a.playerId, [...(byPlayer.get(a.playerId) ?? []), a])
+        const previous = byPlayer.get(a.playerId)
+        if (previous) previous.push(a)
+        else byPlayer.set(a.playerId, [a])
       }
       return [...byPlayer]
         .map(([playerId, own]) => ({
           playerId,
-          name: own[0]?.name ?? '',
+          name: own[0].name,
           isSelf: playerId === viewer.playerId,
+          avatar: own[0].avatar,
           ...totals(own, winners),
         }))
         .filter((row) => row.played > 0 || row.mvps > 0)

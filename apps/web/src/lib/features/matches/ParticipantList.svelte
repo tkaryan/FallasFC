@@ -35,7 +35,7 @@
 </script>
 
 <section class="mt-8" aria-labelledby="participants">
-  <h2 id="participants" class="mb-3 text-lg font-semibold">Jugadores</h2>
+  <h2 id="participants" class="mb-3">Jugadores</h2>
   {#if attendance.error || invite.error}<Alert tone="danger">
       {apiErrorMessage(attendance.error ?? invite.error)}
     </Alert>{/if}

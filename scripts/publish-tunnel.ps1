@@ -45,6 +45,25 @@ function Wait-Url([string]$label, [string]$url, $process) {
     throw "$label no arrancó. Revisa $logs\$label.err.log"
 }
 
+# Cloudflare can take many minutes to publish a new address. Ask a public resolver over HTTPS:
+# looking it up with this PC's DNS would cache the "does not exist" answer.
+function Test-PublicDns([string]$url) {
+    $name = ([Uri]$url).Host
+    try { return (Invoke-RestMethod "https://dns.google/resolve?name=$name&type=A" -TimeoutSec 10).Status -eq 0 } catch { return $false }
+}
+
+function Wait-PublicDns([string[]]$urls) {
+    Write-Host 'Esperando a que Cloudflare publique las direcciones (puede tardar 15 minutos; no reinicies)...'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalMinutes -lt 20) {
+        if ($script:started | Where-Object { $_.HasExited }) { throw "Un proceso se detuvo. Revisa los registros en $logs." }
+        if (-not ($urls | Where-Object { -not (Test-PublicDns $_) })) { return }
+        Start-Sleep -Seconds 20
+        Write-Host ("  sigue sin publicarse ({0:mm\:ss})" -f $clock.Elapsed)
+    }
+    throw 'Cloudflare no publicó las direcciones en 20 minutos. Inténtalo más tarde.'
+}
+
 try {
     Set-Location $root
     foreach ($port in $ApiPort, $WebPort) {
@@ -90,6 +109,8 @@ try {
     Wait-Url 'api' "http://127.0.0.1:$ApiPort/health" $api
     $web = Start-Part 'web' 'bun' @('build/index.js') (Join-Path $root 'apps\web')
     Wait-Url 'web' "http://127.0.0.1:$WebPort/" $web
+
+    if (-not $Local) { Wait-PublicDns $webUrl, $apiUrl }
 
     Write-Host ''
     Write-Host "Fallas FC:  $webUrl" -ForegroundColor Green

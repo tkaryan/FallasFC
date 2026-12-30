@@ -28,7 +28,7 @@
   }
 </script>
 
-<div class="flex w-full flex-wrap gap-x-6 gap-y-2">
+<div class="flex flex-wrap gap-x-6 gap-y-2 py-1">
   {#each fields as field (field.key)}
     <div class="flex items-center gap-2" role="group" aria-label="{field.label} de {player.name}">
       <span class="w-24 text-sm text-muted">{field.label}</span>

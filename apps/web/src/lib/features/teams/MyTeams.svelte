@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
-  import { QueryState } from '#lib/components/index.js'
+  import { QueryState, buttonClass } from '#lib/components/index.js'
   import { ROLE_LABELS } from './labels'
   import { createTeamsQuery } from './queries'
 
@@ -8,7 +8,7 @@
 </script>
 
 <section class="mt-6" aria-labelledby="my-teams">
-  <h2 id="my-teams" class="mb-3 text-lg font-semibold">Mis equipos</h2>
+  <h2 id="my-teams" class="mb-3">Mis equipos</h2>
 
   {#if teams.data}
     {#if teams.data.length === 0}
@@ -33,12 +33,7 @@
         {/each}
       </ul>
     {/if}
-    <a
-      class="mt-4 flex min-h-11 items-center justify-center rounded-lg bg-pitch px-4 font-medium text-white"
-      href={resolve('/(app)/teams/new')}
-    >
-      Crear equipo
-    </a>
+    <a class={['mt-4 w-full', buttonClass()]} href={resolve('/(app)/teams/new')}> Crear equipo </a>
   {:else}
     <QueryState query={teams} />
   {/if}

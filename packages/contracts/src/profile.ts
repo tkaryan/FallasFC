@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { avatarFields } from './avatar'
 import { playerPositionSchema } from './enums'
 
 export const fullNameSchema = z
@@ -14,6 +15,7 @@ export const profileSchema = z.object({
   nickname: z.string().nullable(),
   phone: z.string().nullable(),
   preferredPosition: playerPositionSchema.nullable(),
+  ...avatarFields,
 })
 export type Profile = z.infer<typeof profileSchema>
 
@@ -33,6 +35,7 @@ export const updateProfileSchema = z
       .regex(/^9\d{8}$/, 'Ingresa un celular de 9 dígitos que empiece con 9.')
       .nullable(),
     preferredPosition: playerPositionSchema.nullable(),
+    ...avatarFields,
   })
   .partial()
 export type UpdateProfile = z.infer<typeof updateProfileSchema>

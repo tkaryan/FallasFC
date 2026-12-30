@@ -1,3 +1,5 @@
-export { default as MatchStats } from './MatchStats.svelte'
+export { default as MatchGoals } from './MatchGoals.svelte'
+export { default as MatchMvp } from './MatchMvp.svelte'
 export { default as MyPlayer } from './MyPlayer.svelte'
+export { default as PlayerCard } from './PlayerCard.svelte'
 export { default as TeamRanking } from './TeamRanking.svelte'

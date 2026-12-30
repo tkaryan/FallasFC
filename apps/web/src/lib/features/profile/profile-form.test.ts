@@ -8,6 +8,10 @@ const profile = {
   nickname: null,
   phone: '987654321',
   preferredPosition: null,
+  skinTone: 1,
+  hairStyle: 0,
+  hairColor: 0,
+  jerseyNumber: null,
 }
 
 test('an untouched form keeps the profile as it was', () => {
@@ -16,6 +20,10 @@ test('an untouched form keeps the profile as it was', () => {
     nickname: null,
     phone: '987654321',
     preferredPosition: null,
+    skinTone: 1,
+    hairStyle: 0,
+    hairColor: 0,
+    jerseyNumber: null,
   })
 })
 

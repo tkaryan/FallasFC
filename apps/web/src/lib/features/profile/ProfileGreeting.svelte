@@ -7,7 +7,7 @@
 </script>
 
 {#if profile.data}
-  <h1 class="text-3xl font-bold">
+  <h1 class="text-4xl font-extrabold uppercase italic">
     Hola, {profile.data.nickname ?? profile.data.fullName}
   </h1>
 {:else if profile.isError}

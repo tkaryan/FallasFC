@@ -5,6 +5,7 @@
   import type { Profile } from '@fallas-fc/contracts'
   import { useQueryClient } from '@tanstack/svelte-query'
   import { untrack } from 'svelte'
+  import AvatarFields from './AvatarFields.svelte'
   import { POSITION_LABELS, profileFormSchema, toFormValues } from './profile-form'
   import { profileKey, updateProfile } from './profile-queries'
 
@@ -20,6 +21,8 @@
     schema: profileFormSchema,
     onSubmit: async (changes) => {
       queryClient.setQueryData(profileKey, await updateProfile(changes))
+      // The cards and rankings draw the avatar too.
+      await queryClient.invalidateQueries({ queryKey: ['stats'] })
       savedValues = JSON.stringify(form.values)
     },
     errorMessage: apiErrorMessage,
@@ -31,6 +34,7 @@
       Guardamos tus datos.
     </Alert>{/if}
 
+  <AvatarFields bind:values={form.values} numberError={form.errors.jerseyNumber} />
   <p class="text-muted">Correo: {profile.email}</p>
   <TextField
     label="Nombre y apellido"

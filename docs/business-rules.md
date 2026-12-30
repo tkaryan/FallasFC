@@ -32,13 +32,18 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 
 ## Partidos
 
-| Estado   | Puede pasar a                |
-| -------- | ---------------------------- |
-| Borrador | Abierto                      |
-| Abierto  | Completo, Cerrado, Cancelado |
-| Completo | Abierto, Cerrado, Cancelado  |
-| Cerrado  | Finalizado, Cancelado        |
+| Estado     | Puede pasar a                  |
+| ---------- | ------------------------------ |
+| Borrador   | Abierto                        |
+| Abierto    | Completo, Cerrado, Cancelado   |
+| Completo   | Abierto, Cerrado, Cancelado    |
+| Cerrado    | Abierto, Finalizado, Cancelado |
+| Finalizado | Cancelado (no se jugó)         |
 
+- El servidor revisa cada minuto: a la hora de inicio cierra el partido y a la hora de fin lo da por finalizado, y avisa a los jugadores que ya pueden votar al MVP. Un borrador no cambia solo.
+- Un partido cerrado puede reabrirse mientras no haya empezado.
+- En un partido finalizado, un administrador solo puede ajustar los costos y la cuenta de pago, pasar lista, quitar a quien no fue o marcar que no se jugó.
+- El precio por persona es el costo de la cancha entre los cupos, redondeado hacia arriba a S/ 0.10, salvo que se escriba otro.
 - Nunca se supera el máximo de participantes, tampoco con inscripciones simultáneas.
 - Participación: `CONFIRMED`, `WAITLISTED`, `CANCELLED`, `ATTENDED`, `ABSENT`.
 - La inscripción es independiente del pago: se puede reservar cupo sin haber pagado.
@@ -54,13 +59,21 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 
 ## Goles, asistencias y MVP
 
-- Desde la hora de inicio, un administrador registra los goles y asistencias de cada jugador (de 0 a 30). Puede corregirlos después.
+- Desde la hora de inicio, cada jugador registra sus propios goles y asistencias (de 0 a 30) y puede corregirlos hasta que cierra la votación. Un administrador puede registrar o corregir los de cualquiera, sin límite de tiempo. Todos los que ven el partido los ven.
 - La votación al MVP abre cuando termina el partido y dura 48 horas. Votan quienes jugaron y tienen cuenta: un voto cada uno, que pueden cambiar mientras siga abierta.
 - Nadie vota por sí mismo. Se puede votar por un invitado sin cuenta.
 - Los ganadores se muestran solo al cerrar. Si hay empate, ganan todos los empatados.
 - A quien se marca como ausente no le cuentan sus goles ni su voto.
 - Un partido cuenta como jugado si se marcó la asistencia o la persona tiene un gol o una asistencia.
 - La tabla del equipo no incluye invitados sin cuenta. Quien vincula su cuenta a un cupo conserva lo registrado en él.
+
+## Carta de jugador
+
+- Muestra el avatar, los totales y seis habilidades de 1 a 5: velocidad, definición, pase, regate, defensa y garra. Son opiniones y no se mezclan con los datos de los partidos.
+- La ven la propia persona y quienes comparten algún equipo con ella. A los demás integrantes solo se les cuentan los partidos de los equipos en común.
+- Cada quien se pone su puntaje. Un compañero puede estar de acuerdo (pone el mismo) o poner otro, y cambiarlo cuando quiera.
+- Desde la primera opinión ajena manda el promedio de los compañeros; el puntaje propio no entra en él.
+- No se muestra quién puso qué puntaje, solo cuántos opinaron y cuántos coinciden.
 
 ## Pagos
 
@@ -97,7 +110,7 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 ## Notificaciones
 
 - El cambio y su aviso se guardan en la misma transacción: nunca existe uno sin el otro.
-- Avisos al jugador: inscripción, invitado registrado, pago confirmado o rechazado, comprobante repetido, cupo liberado y partido cancelado.
+- Avisos al jugador: inscripción, invitado registrado, pago confirmado o rechazado, comprobante repetido, cupo liberado, partido cancelado y votación al MVP abierta.
 - Avisos a administradores: pago por revisar y comprobante repetido.
 - Los invitados sin cuenta no reciben avisos; el de cupo liberado llega a quien los invitó.
 - Web Push es opcional por dispositivo. Cada aviso de un usuario suscrito se anota en `notification_outbox` dentro de la misma transacción y se envía después: un fallo de envío no afecta al pago.

@@ -6,8 +6,9 @@ const TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
   DRAFT: ['OPEN'],
   OPEN: ['CLOSED', 'CANCELLED'],
   FULL: ['CLOSED', 'CANCELLED'],
-  CLOSED: ['FINISHED', 'CANCELLED'],
-  FINISHED: [],
+  CLOSED: ['OPEN', 'FINISHED', 'CANCELLED'],
+  // Matches finish on their own, also those that were never played.
+  FINISHED: ['CANCELLED'],
   CANCELLED: [],
 }
 
@@ -15,6 +16,13 @@ export const canChangeStatus = (from: MatchStatus, to: MatchStatus) =>
   TRANSITIONS[from].includes(to)
 
 export const isOver = (status: MatchStatus) => status === 'FINISHED' || status === 'CANCELLED'
+
+/** Costs are often settled once everyone has played. */
+const COST_FIELDS = ['reservationCost', 'pricePerPerson', 'paymentAccountId', 'status']
+
+export const canEdit = (status: MatchStatus, fields: string[]) =>
+  status !== 'CANCELLED' &&
+  (status !== 'FINISHED' || fields.every((field) => COST_FIELDS.includes(field)))
 
 export const isActive = (participant: ParticipantRecord) => participant.status !== 'CANCELLED'
 

@@ -1,3 +1,5 @@
 export { createStatsRepository } from './repositories/stats.repository'
 export { createStatsRoutes } from './routes/stats.routes'
 export { createStatsService, type StatsService } from './services/stats.service'
+export { createCardRepository } from './repositories/card.repository'
+export { createCardService, type CardService } from './services/card.service'

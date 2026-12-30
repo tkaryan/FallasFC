@@ -1,8 +1,9 @@
-import { createDatabase } from '@fallas-fc/database'
+import { createDatabase, schema } from '@fallas-fc/database'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { createMatchRepository } from '../../matches'
 import { createProfileRepository } from '../../players'
 import { createTeamRepository } from '../../teams'
+import { createCardRepository } from './card.repository'
 import { createStatsRepository } from './stats.repository'
 
 const url = process.env.TEST_DATABASE_URL
@@ -14,6 +15,7 @@ describe.skipIf(!url)('stats repository', () => {
   const teams = createTeamRepository(database)
   const matches = createMatchRepository(database)
   const stats = createStatsRepository(database)
+  const cards = createCardRepository(database)
 
   afterAll(() => database.$client.close())
 
@@ -24,6 +26,20 @@ describe.skipIf(!url)('stats repository', () => {
     if (!profile) throw new Error('Fixture was not created')
     return profile.playerId
   }
+
+  test('keeps one score per rater and skill, and finds shared teams', async () => {
+    const [ana, beto] = [await newPlayer(), await newPlayer()]
+    const teamId = await teams.create(ana, { name: 'Equipo' })
+    expect(await cards.sharedTeams(ana, beto)).toEqual([])
+    await database.insert(schema.teamMembers).values({ teamId, playerId: beto, role: 'MEMBER' })
+    expect(await cards.sharedTeams(ana, beto)).toEqual([teamId])
+
+    await cards.rate(ana, beto, { skill: 'SPEED', score: 2 })
+    await cards.rate(ana, beto, { skill: 'SPEED', score: 5 })
+    expect(await cards.ratings(ana)).toEqual([{ raterId: beto, skill: 'SPEED', score: 5 }])
+    expect(await cards.findPlayer(ana)).toMatchObject({ name: 'Jugador', avatar: { skinTone: 1 } })
+    expect(await cards.findPlayer(crypto.randomUUID())).toBeNull()
+  })
 
   test('reads appearances with goals and votes, and replaces what is recorded again', async () => {
     const [first, second] = [await newPlayer(), await newPlayer()]

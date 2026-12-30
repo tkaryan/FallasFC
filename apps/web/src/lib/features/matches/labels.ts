@@ -1,4 +1,4 @@
-import type { MatchStatus, ParticipantStatus } from '@fallas-fc/contracts'
+import type { Match, MatchStatus, ParticipantStatus } from '@fallas-fc/contracts'
 
 export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {
   DRAFT: 'Borrador',
@@ -18,3 +18,8 @@ export const PARTICIPANT_LABELS: Record<ParticipantStatus, string> = {
 }
 
 export const money = (amount: string) => `S/ ${Number(amount).toFixed(2)}`
+
+export const isUpcoming = (match: Match) => Date.parse(match.startsAt) > Date.now()
+
+export const takesPlayers = (match: Match) =>
+  isUpcoming(match) && (match.status === 'OPEN' || match.status === 'FULL')

@@ -1,6 +1,6 @@
 import type { MatchStatus, MatchSummary, ParticipantStatus } from '@fallas-fc/contracts'
 import { schema, type Database } from '@fallas-fc/database'
-import { and, asc, eq, gte, isNull, inArray, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, inArray, lte, ne, or, sql } from 'drizzle-orm'
 import { notifyPlayers, type Notice } from '../../notifications'
 
 const { invitations, matches, matchParticipants, paymentAccounts, players, teamMembers, teams } =
@@ -89,6 +89,8 @@ export interface MatchRepository {
     expiresAt: Date
   }): Promise<void>
   findInvitation(token: string): Promise<InvitationRecord | null>
+  /** Closes what already started and finishes what already ended, inviting players to vote. */
+  closeDue(now: Date): Promise<void>
 }
 
 const matchColumns = {
@@ -109,6 +111,8 @@ const matchColumns = {
   waitlistEnabled: matches.waitlistEnabled,
   paymentAccountId: matches.paymentAccountId,
 }
+
+const DAY_MS = 86_400_000
 
 /** Statuses that hold a seat. */
 export const SEATED: ParticipantStatus[] = ['CONFIRMED', 'ATTENDED', 'ABSENT']
@@ -305,6 +309,46 @@ export function createMatchRepository(database: Database): MatchRepository {
           },
         })
       }),
+
+    async closeDue(now) {
+      await database
+        .update(matches)
+        .set({ status: 'CLOSED' })
+        .where(and(inArray(matches.status, ['OPEN', 'FULL']), lte(matches.startsAt, now)))
+
+      await database.transaction(async (tx) => {
+        const finished = await tx
+          .update(matches)
+          .set({ status: 'FINISHED' })
+          .where(and(eq(matches.status, 'CLOSED'), lte(matches.endsAt, now)))
+          .returning({ id: matches.id, name: matches.name, endsAt: matches.endsAt })
+        for (const match of finished) {
+          // After a long stop, nobody wants notices about old matches.
+          if (now.getTime() - match.endsAt.getTime() > DAY_MS) continue
+          const seats = await tx
+            .select({ playerId: matchParticipants.playerId })
+            .from(matchParticipants)
+            .innerJoin(matches, eq(matches.id, matchParticipants.matchId))
+            .innerJoin(teams, and(eq(teams.id, matches.teamId), isNull(teams.deletedAt)))
+            .where(
+              and(
+                eq(matchParticipants.matchId, match.id),
+                inArray(matchParticipants.status, ['CONFIRMED', 'ATTENDED']),
+              ),
+            )
+          await notifyPlayers(
+            tx,
+            seats.map((seat) => seat.playerId),
+            {
+              type: 'MVP_VOTING',
+              title: '🏆 Vota al MVP',
+              body: `Terminó ${match.name}. Anota tus goles y elige al mejor.`,
+              matchId: match.id,
+            },
+          )
+        }
+      })
+    },
 
     async createInvitation(invitation) {
       await database.insert(invitations).values(invitation)

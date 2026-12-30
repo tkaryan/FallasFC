@@ -3,9 +3,15 @@
 /* Design tokens: use these names instead of raw palette colors. */
 @theme {
   --font-sans: Candara, 'Trebuchet MS', system-ui, sans-serif;
-  --font-poster: 'Segoe UI', system-ui, sans-serif;
+  /* Condensed and heavy, like a scoreboard. Every platform has one of these. */
+  --font-poster:
+    Bahnschrift, 'Avenir Next Condensed', 'Roboto Condensed', sans-serif-condensed, system-ui,
+    sans-serif;
   --color-sage: #dfebdd;
   --color-pitch: #275c3d;
+  --color-pitch-deep: #173a27;
+  /* The referee's yellow: what is selected or won, nothing else. */
+  --color-card: #f2c230;
   --color-surface: var(--color-white);
   --color-canvas: #f3f5ed;
   --color-ink: #202c23;
@@ -14,24 +20,28 @@
   --color-success: var(--color-green-700);
   --color-warning: var(--color-amber-700);
   --color-danger: var(--color-red-700);
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
 }
 
 @layer base {
   body {
     @apply bg-canvas text-ink antialiased;
   }
-}
-
-@layer base {
+  .font-poster {
+    font-stretch: 75%;
+  }
   main h1 {
     @apply font-poster tracking-tight text-pitch;
+    font-stretch: 75%;
   }
-  main header.bg-pitch h1,
-  main .bg-pitch h1 {
+  main .turf h1 {
     color: white;
   }
   main section > h2 {
-    @apply border-l-4 border-pitch pl-3 text-pitch;
+    @apply font-poster text-2xl font-extrabold text-pitch uppercase italic;
+    font-stretch: 75%;
   }
   main form {
     @apply max-w-2xl;
@@ -40,5 +50,13 @@
   main select,
   main textarea {
     @apply bg-surface;
+  }
+}
+
+@layer components {
+  /* Mown grass: two close greens with hard edges. */
+  .turf {
+    background: repeating-linear-gradient(90deg, var(--color-pitch) 0 3rem, #2c6644 3rem 6rem);
+    color: white;
   }
 }

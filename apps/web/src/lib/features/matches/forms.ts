@@ -1,5 +1,5 @@
 import { fromDateTimeInput, toDateTimeInput } from '#lib/utils/date.js'
-import { createMatchSchema, type Match } from '@fallas-fc/contracts'
+import { createMatchSchema, splitCost, type Match } from '@fallas-fc/contracts'
 import { z } from 'zod'
 
 const { shape } = createMatchSchema
@@ -26,7 +26,7 @@ export const matchFormSchema = z
     venueName: shape.venueName,
     venueUrl: emptyAs(null, shape.venueUrl).pipe(shape.venueUrl),
     reservationCost: shape.reservationCost,
-    pricePerPerson: shape.pricePerPerson,
+    pricePerPerson: shape.pricePerPerson.unwrap(),
     maxParticipants: z.preprocess(toNumber, shape.maxParticipants),
     guestLimit: z.preprocess(
       (value) => (value === '' ? undefined : toNumber(value)),
@@ -39,6 +39,17 @@ export const matchFormSchema = z
     path: ['endsAt'],
     error: 'Debe ser después del inicio.',
   })
+
+/** Fields that still change once the match is over. */
+export const costsOf = ({
+  reservationCost,
+  pricePerPerson,
+  paymentAccountId,
+}: z.infer<typeof matchFormSchema>) => ({ reservationCost, pricePerPerson, paymentAccountId })
+
+/** The price follows the cost and the seats until someone writes another one. */
+export const suggestedPrice = (values: { reservationCost: string; maxParticipants: string }) =>
+  splitCost(values.reservationCost.trim(), Number(values.maxParticipants))
 
 export const toMatchValues = (match?: Match) => ({
   name: match?.name ?? '',

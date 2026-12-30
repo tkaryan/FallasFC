@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { QueryState } from '#lib/components/index.js'
+  import { resolve } from '$app/paths'
+  import { PlayerAvatar, QueryState } from '#lib/components/index.js'
   import { createRankingQuery } from './queries'
 
   const { teamId }: { teamId: string } = $props()
@@ -7,7 +8,7 @@
 </script>
 
 <section class="mt-8" aria-labelledby="ranking">
-  <h2 id="ranking" class="mb-3 text-lg font-semibold">Tabla del equipo</h2>
+  <h2 id="ranking" class="mb-3">Tabla del equipo</h2>
   {#if ranking.data}
     {#if ranking.data.length === 0}
       <p class="text-muted">
@@ -32,7 +33,15 @@
           <tbody class="divide-y divide-line">
             {#each ranking.data as row (row.playerId)}
               <tr class={row.isSelf ? 'bg-sage' : ''}>
-                <th scope="row" class="p-3 font-medium break-words">{row.name}</th>
+                <th scope="row" class="px-3 py-1 font-medium">
+                  <a
+                    class="flex min-h-14 items-center gap-2 break-words underline decoration-line underline-offset-4"
+                    href={resolve('/(app)/players/[playerId]', { playerId: row.playerId })}
+                  >
+                    <PlayerAvatar avatar={row.avatar} class="h-12 shrink-0" />
+                    {row.name}
+                  </a>
+                </th>
                 <td class="p-2 text-right">{row.played}</td>
                 <td class="p-2 text-right font-semibold">{row.goals}</td>
                 <td class="p-2 text-right">{row.assists}</td>

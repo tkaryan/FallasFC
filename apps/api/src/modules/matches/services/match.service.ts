@@ -1,3 +1,4 @@
+import { splitCost } from '@fallas-fc/contracts'
 import type {
   Attendance,
   CreateMatch,
@@ -20,6 +21,7 @@ import type {
 } from '../repositories/match.repository'
 import {
   canChangeStatus,
+  canEdit,
   isActive,
   isOver,
   rebalance,
@@ -52,6 +54,8 @@ export interface MatchService {
   invite(matchId: string, viewer: Viewer, participantId?: string): Promise<Invitation>
   previewInvitation(token: string): Promise<InvitationPreview>
   acceptInvitation(token: string, viewer: Viewer): Promise<Match>
+  /** Runs periodically: matches close and finish by the clock. */
+  closeDue(): Promise<void>
 }
 
 export interface MatchServiceDependencies {
@@ -175,6 +179,8 @@ export function createMatchService({
   }
 
   return {
+    closeDue: () => matches.closeDue(now()),
+
     async create(teamId, viewer, values) {
       const startsAt = new Date(values.startsAt)
       const endsAt = new Date(values.endsAt)
@@ -192,7 +198,10 @@ export function createMatchService({
         venueName: values.venueName,
         venueUrl: values.venueUrl ?? null,
         reservationCost: values.reservationCost,
-        pricePerPerson: values.pricePerPerson,
+        pricePerPerson:
+          values.pricePerPerson ??
+          splitCost(values.reservationCost, values.maxParticipants) ??
+          '0.00',
         maxParticipants: values.maxParticipants,
         guestLimit: values.guestLimit ?? settings.defaultGuestLimit,
         waitlistEnabled: values.waitlistEnabled ?? true,
@@ -208,15 +217,20 @@ export function createMatchService({
 
     get,
 
-    async update(matchId, viewer, { status, startsAt, endsAt, ...values }) {
+    async update(matchId, viewer, sent) {
+      const { status, startsAt, endsAt, ...values } = sent
       const { match, canManage } = await access(matchId, viewer)
       if (!canManage) throw fail(403, 'FORBIDDEN', 'Solo un administrador puede hacer esto.')
       await ensureAccount(match.teamId, values.paymentAccountId)
 
       await locked(matchId, async (lockedMatch) => {
         const current = lockedMatch.match
-        if (isOver(current.status)) {
-          throw fail(409, 'MATCH_OVER', 'Un partido terminado o cancelado no se puede cambiar.')
+        if (!canEdit(current.status, Object.keys(sent))) {
+          throw fail(
+            409,
+            'MATCH_OVER',
+            'De un partido terminado solo se cambian los costos; de uno cancelado, nada.',
+          )
         }
         // Zod leaves absent fields out, so only what was sent is here.
         const changes = { ...values } as Partial<MatchValues>
@@ -275,7 +289,7 @@ export function createMatchService({
           match.status !== 'DRAFT' &&
           p.status !== 'WAITLISTED',
         canRemove:
-          !isOver(match.status) &&
+          (canManage ? match.status !== 'CANCELLED' : !isOver(match.status)) &&
           p.playerId !== viewer.playerId &&
           (canManage || p.invitedById === viewer.playerId),
       }))
@@ -358,7 +372,9 @@ export function createMatchService({
         if (!canManage && target.invitedById !== viewer.playerId) {
           throw fail(403, 'FORBIDDEN', 'No tienes permiso para quitar a este participante.')
         }
-        if (isOver(lockedMatch.match.status)) {
+        const { status } = lockedMatch.match
+        // Matches finish on their own, so whoever did not come can still be taken out.
+        if (canManage ? status === 'CANCELLED' : isOver(status)) {
           throw fail(409, 'MATCH_OVER', 'Un partido terminado o cancelado no se puede cambiar.')
         }
         await lockedMatch.setStatus(participantId, 'CANCELLED')

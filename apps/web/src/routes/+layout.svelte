@@ -30,19 +30,31 @@
 </svelte:head>
 
 <QueryClientProvider client={queryClient}>
-  <header class="bg-pitch text-white">
+  <header class="bg-pitch-deep text-white">
     <nav
-      class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-8"
+      class="mx-auto flex max-w-6xl items-center justify-between px-4 sm:px-8"
       aria-label="Principal"
     >
-      <a class="font-poster text-xl font-extrabold tracking-tight italic" href={resolve('/')}>
+      <a class="py-4 font-poster text-2xl font-extrabold uppercase italic" href={resolve('/')}>
         Fallas FC
       </a>
       {#if session.status === 'authenticated'}
-        <span class="flex flex-wrap justify-end gap-x-4 gap-y-1">
-          <a class="underline" href={resolve('/(app)/player')}>Mi jugador</a>
+        <span
+          class="flex gap-4 font-poster text-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:border-b-4 [&_a]:border-transparent [&_a]:pt-1 [&_a:hover]:border-pitch [&_a[aria-current]]:border-card"
+        >
+          <a
+            href={resolve('/(app)/player')}
+            aria-current={page.route.id === '/(app)/player' ? 'page' : undefined}
+          >
+            Mi jugador
+          </a>
           <NotificationLink />
-          <a class="underline" href={resolve('/(app)/profile')}>Mi perfil</a>
+          <a
+            href={resolve('/(app)/profile')}
+            aria-current={page.route.id === '/(app)/profile' ? 'page' : undefined}
+          >
+            Mi perfil
+          </a>
         </span>
       {:else if session.status === 'anonymous'}
         <a class="underline" href={resolve('/(auth)/sign-in')}>Ingresar</a>

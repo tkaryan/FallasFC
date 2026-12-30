@@ -16,6 +16,10 @@ function patchMe(body: string) {
           nickname: null,
           phone: null,
           preferredPosition: null,
+          skinTone: 1,
+          hairStyle: 0,
+          hairColor: 0,
+          jerseyNumber: null,
         })
       },
     },

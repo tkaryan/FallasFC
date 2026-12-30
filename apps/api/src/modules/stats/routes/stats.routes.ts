@@ -1,4 +1,4 @@
-import { mvpVoteSchema, recordStatsSchema } from '@fallas-fc/contracts'
+import { mvpVoteSchema, rateSkillSchema, recordStatsSchema } from '@fallas-fc/contracts'
 import { Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { parseId } from '../../../shared/parse-id'
@@ -6,6 +6,7 @@ import { validateJson } from '../../../shared/validate-json'
 import type { AuthEnv, RequireAuth } from '../../auth'
 import type { ProfileService } from '../../players'
 import type { RequireTeamRole } from '../../teams'
+import type { CardService } from '../services/card.service'
 import type { StatsService, StatsViewer } from '../services/stats.service'
 
 export function createStatsRoutes(
@@ -13,6 +14,7 @@ export function createStatsRoutes(
   requireTeamRole: RequireTeamRole,
   profileService: ProfileService,
   statsService: StatsService,
+  cardService: CardService,
 ) {
   /** Always used after `requireAuth`. */
   const viewer = createMiddleware<AuthEnv & { Variables: { viewer: StatsViewer } }>(
@@ -63,5 +65,14 @@ export function createStatsRoutes(
     c.json(await statsService.player(c.var.viewer)),
   )
 
-  return { matchStats, teamRanking, myStats }
+  const playerCards = new Hono()
+    .get('/:playerId/card', requireAuth, viewer, async (c) =>
+      c.json(await cardService.get(parseId(c.req.param('playerId')), c.var.viewer)),
+    )
+    .put('/:playerId/skills', requireAuth, viewer, validateJson(rateSkillSchema), async (c) => {
+      await cardService.rate(parseId(c.req.param('playerId')), c.var.viewer, c.req.valid('json'))
+      return c.body(null, 204)
+    })
+
+  return { playerCards, matchStats, teamRanking, myStats }
 }

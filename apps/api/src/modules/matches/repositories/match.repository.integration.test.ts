@@ -1,5 +1,6 @@
-import { createDatabase } from '@fallas-fc/database'
+import { createDatabase, schema } from '@fallas-fc/database'
 import { afterAll, describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { createProfileRepository } from '../../players'
 import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
 import { createMatchService } from '../services/match.service'
@@ -61,5 +62,47 @@ describe.skipIf(!url)('matches against PostgreSQL', () => {
     expect(await matches.listForPlayer(owner.playerId, new Date())).toMatchObject([
       { id: created.id, confirmedCount: 3 },
     ])
+  })
+
+  test('closes at kickoff, finishes at the end and asks for votes only once', async () => {
+    const owner = await newPlayer()
+    const teamId = await teams.create(owner.playerId, { name: 'Equipo' })
+    const hour = 3_600_000
+    const now = new Date()
+    const at = (hours: number) => new Date(now.getTime() + hours * hour)
+    const created = await service.create(teamId, owner, {
+      name: 'Viernes',
+      startsAt: at(1).toISOString(),
+      endsAt: at(2).toISOString(),
+      venueName: 'Cancha',
+      reservationCost: '100',
+      maxParticipants: 14,
+    })
+    expect(created.pricePerPerson).toBe('7.20')
+    await service.update(created.id, owner, { status: 'OPEN' })
+    await service.join(created.id, owner)
+
+    const move = (startsAt: Date, endsAt: Date) =>
+      database
+        .update(schema.matches)
+        .set({ startsAt, endsAt })
+        .where(eq(schema.matches.id, created.id))
+    const status = async () => (await service.get(created.id, owner)).status
+    const notices = () =>
+      database
+        .select({ type: schema.notifications.type })
+        .from(schema.notifications)
+        .where(eq(schema.notifications.userId, owner.userId))
+
+    await matches.closeDue(now)
+    expect(await status()).toBe('OPEN')
+    await move(at(-1), at(1))
+    await matches.closeDue(now)
+    expect(await status()).toBe('CLOSED')
+    await move(at(-3), at(-1))
+    await matches.closeDue(now)
+    await matches.closeDue(now)
+    expect(await status()).toBe('FINISHED')
+    expect((await notices()).filter((notice) => notice.type === 'MVP_VOTING')).toHaveLength(1)
   })
 })

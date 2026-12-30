@@ -25,6 +25,13 @@ const wholeNumber = (min: number, max: number) =>
     .min(min, `Como mínimo ${min}.`)
     .max(max, `Como máximo ${max}.`)
 
+/** Court cost split among the seats, rounded up to S/ 0.10: smaller coins are not used. */
+export function splitCost(cost: string, people: number): string | null {
+  if (!amount.safeParse(cost).success || !Number.isInteger(people) || people < 1) return null
+  const cents = Math.round(Number(cost) * 100)
+  return (Math.ceil(cents / people / 10) / 10).toFixed(2)
+}
+
 export const createMatchSchema = z.object({
   name: text(2, 80),
   startsAt: instant,
@@ -35,7 +42,8 @@ export const createMatchSchema = z.object({
     .nullable()
     .optional(),
   reservationCost: amount,
-  pricePerPerson: amount,
+  /** Defaults to the court cost split among the seats. */
+  pricePerPerson: amount.optional(),
   maxParticipants: wholeNumber(2, 100),
   /** Defaults to the team setting. */
   guestLimit: wholeNumber(0, MAX_GUEST_LIMIT).optional(),

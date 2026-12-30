@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { avatarSchema } from './avatar'
 
 const count = z.number().int().min(0).max(30, 'Como máximo 30.')
 
@@ -10,8 +11,6 @@ export const mvpVoteSchema = z.object({ participantId: z.uuid() })
 export const votingStateSchema = z.enum(['NOT_OPEN', 'OPEN', 'CLOSED'])
 
 export const matchStatsSchema = z.object({
-  /** Whether the viewer can record goals and assists now. */
-  canRecord: z.boolean(),
   players: z.array(
     z.object({
       participantId: z.uuid(),
@@ -19,6 +18,9 @@ export const matchStatsSchema = z.object({
       isSelf: z.boolean(),
       goals: z.number(),
       assists: z.number(),
+      avatar: avatarSchema,
+      /** Whether the viewer can record this player's goals and assists now. */
+      canEdit: z.boolean(),
       canVoteFor: z.boolean(),
     }),
   ),
@@ -39,7 +41,13 @@ export type MatchStats = z.infer<typeof matchStatsSchema>
 const totals = { played: z.number(), goals: z.number(), assists: z.number(), mvps: z.number() }
 
 export const rankingSchema = z.array(
-  z.object({ playerId: z.uuid(), name: z.string(), isSelf: z.boolean(), ...totals }),
+  z.object({
+    playerId: z.uuid(),
+    name: z.string(),
+    isSelf: z.boolean(),
+    avatar: avatarSchema,
+    ...totals,
+  }),
 )
 export type Ranking = z.infer<typeof rankingSchema>
 

@@ -17,14 +17,14 @@
 
 {#if board.data}
   {@render content(board.data)}
-{:else if board.isError}
-  <QueryState query={board} />
+{:else}
+  <div class="mt-6"><QueryState query={board} /></div>
 {/if}
 
 {#snippet content(data: NonNullable<typeof board.data>)}
   {#if data.debts.length > 0 || data.payments.length > 0}
     <section class="mt-8" aria-labelledby="payments">
-      <h2 id="payments" class="mb-3 text-lg font-semibold">Pagos</h2>
+      <h2 id="payments" class="mb-3">Pagos</h2>
 
       {#if data.canManage}<FinancialSummary {matchId} />{/if}
 
@@ -69,5 +69,7 @@
         </details>
       {/if}
     </section>
+  {:else}
+    <p class="mt-6 text-muted">Aquí aparecerán los pagos cuando haya inscritos.</p>
   {/if}
 {/snippet}

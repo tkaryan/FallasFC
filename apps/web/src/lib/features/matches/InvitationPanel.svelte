@@ -3,7 +3,7 @@
   import { resolve } from '$app/paths'
   import { page } from '$app/state'
   import { apiErrorMessage } from '#lib/api/response.js'
-  import { Alert, Button, QueryState } from '#lib/components/index.js'
+  import { Alert, Button, QueryState, buttonClass } from '#lib/components/index.js'
   import { formatDateTime } from '#lib/utils/date.js'
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query'
   import { onMount } from 'svelte'
@@ -63,12 +63,7 @@
     Te invitaron a {token?.startsWith('team:') ? 'un equipo' : 'un partido'}. Para aceptar necesitas
     una cuenta.
   </p>
-  <a
-    class="mt-4 flex min-h-11 items-center justify-center rounded-lg bg-pitch px-4 font-medium text-white"
-    href={resolve('/(auth)/sign-up')}
-  >
-    Crear cuenta
-  </a>
+  <a class={['mt-4 w-full', buttonClass()]} href={resolve('/(auth)/sign-up')}> Crear cuenta </a>
   <p class="mt-4">
     ¿Ya tienes cuenta? <a class="underline" href={resolve('/(auth)/sign-in')}>Ingresa</a>
   </p>

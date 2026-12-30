@@ -9,7 +9,12 @@ import {
   createProfileService,
 } from './modules/players'
 import { createMatchRepository, createMatchService } from './modules/matches'
-import { createStatsRepository, createStatsService } from './modules/stats'
+import {
+  createCardRepository,
+  createCardService,
+  createStatsRepository,
+  createStatsService,
+} from './modules/stats'
 import {
   createDeliveryService,
   createNotificationRepository,
@@ -55,7 +60,17 @@ const vapid =
       }
     : null
 
+const matchService = createMatchService({
+  matches: createMatchRepository(database),
+  teams: createTeamRepository(database),
+  paymentAccounts: createPaymentAccountRepository(database),
+})
+
 const app = createApp({
+  cardService: createCardService({
+    cards: createCardRepository(database),
+    stats: createStatsRepository(database),
+  }),
   push: { repository: pushRepository, publicKey: vapid?.publicKey ?? null },
   notificationRepository: createNotificationRepository(database),
   healthService: createHealthService(createHealthRepository(database)),
@@ -64,11 +79,7 @@ const app = createApp({
     matches: createMatchRepository(database),
     teams: createTeamRepository(database),
   }),
-  matchService: createMatchService({
-    matches: createMatchRepository(database),
-    teams: createTeamRepository(database),
-    paymentAccounts: createPaymentAccountRepository(database),
-  }),
+  matchService,
   paymentService: createPaymentService({
     payments: createPaymentRepository(database),
     matches: createMatchRepository(database),
@@ -90,6 +101,21 @@ const app = createApp({
 
 const server = Bun.serve({ port: env.API_PORT, fetch: app.fetch })
 console.log(`API listening on ${server.url.href}`)
+
+const CLOSING_INTERVAL_MS = 60_000
+let closing: Promise<void> | null = null
+const closeDue = () => {
+  closing ??= matchService
+    .closeDue()
+    .catch((error: unknown) => {
+      console.error('Closing matches failed', error instanceof Error ? error.name : 'unknown')
+    })
+    .finally(() => {
+      closing = null
+    })
+}
+closeDue()
+const closingTimer = setInterval(closeDue, CLOSING_INTERVAL_MS)
 
 const DELIVERY_INTERVAL_MS = 10_000
 let delivering: Promise<void> | null = null
@@ -143,8 +169,10 @@ const analysisTimer =
   }, ANALYSIS_INTERVAL_MS)
 
 async function shutdown() {
+  clearInterval(closingTimer)
   if (analysisTimer) clearInterval(analysisTimer)
   if (deliveryTimer) clearInterval(deliveryTimer)
+  await closing
   await delivering
   await server.stop()
   await database.$client.close()

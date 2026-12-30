@@ -48,7 +48,9 @@ export function createTestApp(overrides: Partial<AppDependencies> = {}) {
       invite: notUsed,
       previewInvitation: notUsed,
       acceptInvitation: notUsed,
+      closeDue: notUsed,
     },
+    cardService: { get: notUsed, rate: notUsed },
     statsService: {
       match: notUsed,
       record: notUsed,

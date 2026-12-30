@@ -17,11 +17,11 @@
 {#if team.data?.role === 'MEMBER'}
   <Alert tone="danger">Solo los administradores pueden configurar el equipo.</Alert>
 {:else if team.data && settings.data}
-  <h2 class="mb-3 text-lg font-semibold">Identidad</h2>
+  <h2 class="mb-3">Identidad</h2>
   <TeamForm team={team.data} />
-  <h2 class="mt-10 mb-3 text-lg font-semibold">Partidos y pagos</h2>
+  <h2 class="mt-10 mb-3">Partidos y pagos</h2>
   <SettingsForm {teamId} settings={settings.data} />
-  <h2 class="mt-10 mb-3 text-lg font-semibold">Cuentas que reciben pagos</h2>
+  <h2 class="mt-10 mb-3">Cuentas que reciben pagos</h2>
   <PaymentAccounts {teamId} />
 {:else}
   <QueryState query={team.data ? settings : team} />
