@@ -7,6 +7,7 @@
   import { formatDateTime } from '#lib/utils/date.js'
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query'
   import { onMount } from 'svelte'
+  import { acceptTeamInvitation } from '../teams/index.js'
   import { session } from '../auth/index.js'
   import { money } from './labels'
   import { forgetInvitation, pendingInvitation, rememberInvitation } from './pending-invitation'
@@ -26,7 +27,7 @@
   const preview = createQuery(() => ({
     queryKey: ['invitation', token],
     queryFn: () => previewInvitation(token ?? ''),
-    enabled: token !== null && session.status === 'authenticated',
+    enabled: token !== null && !token.startsWith('team:') && session.status === 'authenticated',
     retry: false,
   }))
 
@@ -39,6 +40,14 @@
     },
   }))
 
+  const teamAccept = createMutation(() => ({
+    mutationFn: () => acceptTeamInvitation(token?.slice(5) ?? ''),
+    onSuccess: async (team) => {
+      forgetInvitation()
+      await queryClient.invalidateQueries()
+      await goto(resolve('/(app)/teams/[teamId]', { teamId: team.id }))
+    },
+  }))
   function dismiss() {
     forgetInvitation()
     void goto(resolve('/'))
@@ -50,7 +59,10 @@
 {#if isRead && !token}
   <p class="text-muted">No hay ninguna invitación pendiente.</p>
 {:else if session.status === 'anonymous'}
-  <p>Te invitaron a un partido. Para apuntarte necesitas una cuenta.</p>
+  <p>
+    Te invitaron a {token?.startsWith('team:') ? 'un equipo' : 'un partido'}. Para aceptar necesitas
+    una cuenta.
+  </p>
   <a
     class="mt-4 flex min-h-11 items-center justify-center rounded-lg bg-pitch px-4 font-medium text-white"
     href={resolve('/(auth)/sign-up')}
@@ -60,8 +72,24 @@
   <p class="mt-4">
     ¿Ya tienes cuenta? <a class="underline" href={resolve('/(auth)/sign-in')}>Ingresa</a>
   </p>
+{:else if token?.startsWith('team:') && session.status === 'authenticated'}
+  <p class="mb-3">Te invitaron a formar parte del equipo.</p>
+  {#if teamAccept.error}<Alert tone="danger">{apiErrorMessage(teamAccept.error)}</Alert>{/if}
+  <Button
+    disabled={teamAccept.isPending}
+    onclick={() => {
+      teamAccept.mutate()
+    }}
+  >
+    Unirme al equipo
+  </Button>
+  <Button variant="secondary" onclick={dismiss}>Descartar</Button>
 {:else if preview.data}
-  <p>{preview.data.inviterName} te invita a jugar con {preview.data.teamName}.</p>
+  <p>
+    {preview.data.linksGuest
+      ? 'Vincula tu cuenta al cupo que ya reservó ' + preview.data.inviterName
+      : preview.data.inviterName + ' te invita a jugar con ' + preview.data.teamName}.
+  </p>
   <div class="mt-4 rounded-lg border border-line bg-surface p-3">
     <p class="font-medium">{preview.data.matchName}</p>
     <p class="text-sm text-muted">
@@ -79,7 +107,7 @@
         accept.mutate()
       }}
     >
-      Apuntarme
+      {preview.data.linksGuest ? 'Vincular mi cuenta' : 'Apuntarme'}
     </Button>
     <Button variant="secondary" onclick={dismiss}>Ahora no</Button>
   </div>

@@ -1,3 +1,4 @@
+export { createLocalAnalyzer } from './analysis/local-analyzer'
 export { createOpenRouterAnalyzer } from './analysis/openrouter-analyzer'
 export type { ReceiptAnalyzer } from './analysis/receipt-analyzer'
 export { createAnalysisRepository } from './repositories/analysis.repository'

@@ -21,6 +21,9 @@ const appAs = (role: TeamRole) => {
 describe('team permissions', () => {
   // A request that passes authorization reaches the unused fakes and answers 500.
   test.each([
+    ['POST', '/invitations', 'ADMIN'],
+    ['DELETE', '', 'OWNER'],
+    ['POST', '/members/' + ID + '/ownership', 'OWNER'],
     ['PATCH', '', 'ADMIN'],
     ['GET', '/settings', 'ADMIN'],
     ['PATCH', '/settings', 'ADMIN'],

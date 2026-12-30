@@ -2,12 +2,15 @@
 
 /* Design tokens: use these names instead of raw palette colors. */
 @theme {
-  --color-pitch: var(--color-green-900);
+  --font-sans: Candara, 'Trebuchet MS', system-ui, sans-serif;
+  --font-poster: 'Segoe UI', system-ui, sans-serif;
+  --color-sage: #dfebdd;
+  --color-pitch: #275c3d;
   --color-surface: var(--color-white);
-  --color-canvas: var(--color-stone-100);
-  --color-ink: var(--color-stone-900);
-  --color-muted: var(--color-stone-600);
-  --color-line: var(--color-stone-200);
+  --color-canvas: #f3f5ed;
+  --color-ink: #202c23;
+  --color-muted: #506056;
+  --color-line: #c8d2c5;
   --color-success: var(--color-green-700);
   --color-warning: var(--color-amber-700);
   --color-danger: var(--color-red-700);
@@ -16,5 +19,26 @@
 @layer base {
   body {
     @apply bg-canvas text-ink antialiased;
+  }
+}
+
+@layer base {
+  main h1 {
+    @apply font-poster tracking-tight text-pitch;
+  }
+  main header.bg-pitch h1,
+  main .bg-pitch h1 {
+    color: white;
+  }
+  main section > h2 {
+    @apply border-l-4 border-pitch pl-3 text-pitch;
+  }
+  main form {
+    @apply max-w-2xl;
+  }
+  main input,
+  main select,
+  main textarea {
+    @apply bg-surface;
   }
 }

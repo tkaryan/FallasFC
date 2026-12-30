@@ -80,6 +80,16 @@ bun run --cwd apps/api ai:check test-receipts/yape-ficticio.png
 
 Después, en la configuración del equipo, elegir "Con ayuda de IA" y crear un partido nuevo. Para cambiar de modelo basta con `AI_MODEL` (cualquiera de OpenRouter que acepte imágenes). Un modelo gratuito puede guardar lo que recibe: nunca usar con él comprobantes reales.
 
+**Lectura local (sin internet).** Alternativa a la anterior para la pantalla "¡Yapeaste!". Crear el entorno de `experiments/receipt-ocr` (ver su README) y definir en `apps/api/.env`:
+
+```dotenv
+AI_PROVIDER=local
+OCR_PYTHON=../../experiments/receipt-ocr/.venv/Scripts/python.exe
+OCR_SCRIPT=../../experiments/receipt-ocr/receipt_ocr.py
+```
+
+En Linux o macOS el ejecutable es `.venv/bin/python`. La imagen de Docker de la API no incluye Python: en contenedores este modo todavía no funciona.
+
 **Web Push.** Generar un par de claves con `bun run --cwd apps/api web-push generate-vapid-keys` y definir en `apps/api/.env` `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:` o `https:`). Sin ellas, los avisos solo se ven dentro de la aplicación. En producción necesita HTTPS; en iPhone, además, la aplicación instalada (fase 7).
 
 La base de datos puede seguir siendo la local. Para usar la de Supabase, poner en `DATABASE_URL` la cadena de conexión del _Session pooler_.
@@ -118,13 +128,13 @@ Aplica las migraciones y levanta base de datos, API y web en los mismos puertos.
 
 Una rama por fase, desde `main`.
 
-| Fase | Rama                                  | Entregable                                        | Estado    |
-| ---- | ------------------------------------- | ------------------------------------------------- | --------- |
-| 0    | `chore/project-setup`                 | Front y back conectados a la base de datos        | Lista     |
-| 1    | `feat/auth-database-foundation`       | Usuarios con perfil y acceso protegido            | Lista     |
-| 2    | `feat/team-management`                | Equipo administrable                              | Lista     |
-| 3    | `feat/match-management`               | Coordinar un partido real                         | Lista     |
-| 4    | `feat/payment-management`             | Control manual de pagos                           | Lista     |
-| 5    | `feat/payment-receipts-notifications` | Comprobantes y notificaciones sin IA              | Lista     |
-| 6    | `feat/ai-receipt-validation`          | Validación automática con revisión de excepciones | Siguiente |
-| 7    | `feat/pwa-production`                 | Fallas FC v1.0                                    | Pendiente |
+| Fase | Rama                                  | Entregable                                        | Estado   |
+| ---- | ------------------------------------- | ------------------------------------------------- | -------- |
+| 0    | `chore/project-setup`                 | Front y back conectados a la base de datos        | Lista    |
+| 1    | `feat/auth-database-foundation`       | Usuarios con perfil y acceso protegido            | Lista    |
+| 2    | `feat/team-management`                | Equipo administrable                              | Lista    |
+| 3    | `feat/match-management`               | Coordinar un partido real                         | Lista    |
+| 4    | `feat/payment-management`             | Control manual de pagos                           | Lista    |
+| 5    | `feat/payment-receipts-notifications` | Comprobantes y notificaciones sin IA              | Lista    |
+| 6    | `feat/ai-receipt-validation`          | Validación automática con revisión de excepciones | En curso |
+| 7    | `feat/pwa-production`                 | Fallas FC v1.0                                    | En curso |

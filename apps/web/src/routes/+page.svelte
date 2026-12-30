@@ -14,14 +14,22 @@
 {#if session.status === 'authenticated'}
   <PendingInvitation />
   <ProfileGreeting />
-  <MyMatches />
-  <MyTeams />
+  <div class="grid items-start gap-x-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <MyMatches />
+    <MyTeams />
+  </div>
 {:else}
-  <h1 class="text-3xl font-bold">Tu pichanga, organizada</h1>
-  <p class="mt-2 text-muted">Organiza partidos, invitados y pagos de tu equipo.</p>
+  <div class="bg-pitch p-6 text-white sm:p-12">
+    <h1
+      class="max-w-[18ch] font-poster text-4xl leading-tight font-extrabold uppercase italic sm:text-6xl"
+    >
+      Tu pichanga, organizada
+    </h1>
+    <p class="mt-4 text-sage">Organiza partidos, invitados y pagos de tu equipo.</p>
+  </div>
   {#if session.status === 'anonymous'}
     <a
-      class="mt-6 flex min-h-11 items-center justify-center rounded-lg bg-pitch px-4 font-medium text-white"
+      class="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg bg-pitch px-4 font-medium text-white"
       href={resolve('/(auth)/sign-up')}
     >
       Crear cuenta

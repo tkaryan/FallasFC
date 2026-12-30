@@ -91,6 +91,7 @@ export const invitations = pgTable(
     matchId: uuid()
       .notNull()
       .references(() => matches.id, { onDelete: 'cascade' }),
+    participantId: uuid().references(() => matchParticipants.id, { onDelete: 'cascade' }),
     token: varchar({ length: 64 }).notNull().unique(),
     createdById: uuid()
       .notNull()

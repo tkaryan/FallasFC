@@ -75,6 +75,14 @@ function setup(overrides: Partial<MatchRecord> = {}) {
     addGuest(fullName, invitedById, status) {
       return this.join(`guest:${fullName}`, invitedById, status)
     },
+    linkGuest(id, playerId) {
+      const target = participants.find((p) => p.id === id)
+      if (target) {
+        target.playerId = playerId
+        target.hasAccount = true
+      }
+      return Promise.resolve()
+    },
     setStatus(participantId, status) {
       const found = participants.find((p) => p.id === participantId)
       if (found) found.status = status
@@ -82,7 +90,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
     },
   }
 
-  const tokens = new Map<string, { createdById: string; expiresAt: Date }>()
+  const tokens = new Map<string, { participantId?: string; createdById: string; expiresAt: Date }>()
   const repository: MatchRepository = {
     create: () => Promise.resolve(match.id),
     find: () => Promise.resolve({ ...match }),
@@ -91,8 +99,8 @@ function setup(overrides: Partial<MatchRecord> = {}) {
     listForPlayer: () => Promise.resolve([]),
     recipient: () => Promise.resolve(null),
     locked: (_, work) => work(locked),
-    createInvitation: ({ token, createdById, expiresAt }) => {
-      tokens.set(token, { createdById, expiresAt })
+    createInvitation: ({ token, createdById, expiresAt, participantId }) => {
+      tokens.set(token, { createdById, expiresAt, participantId })
       return Promise.resolve()
     },
     findInvitation: (token) => {
@@ -260,5 +268,36 @@ describe('permissions and states', () => {
   ])('%s to %s answers %s', async (from, status, expected) => {
     const { service } = setup({ status: from })
     expect(await codeOf(service.update('match', admin, { status }))).toBe(expected)
+  })
+})
+
+describe('attendance and guest accounts', () => {
+  test('only administrators mark a seated player after kickoff without changing capacity', async () => {
+    const { service, match } = setup()
+    await service.join('match', ana)
+    expect(await codeOf(service.markAttendance('match', 'p1', admin, 'ATTENDED'))).toBe(
+      'INVALID_ATTENDANCE',
+    )
+    match.startsAt = NOW
+    expect(await codeOf(service.markAttendance('match', 'p1', ana, 'ATTENDED'))).toBe('FORBIDDEN')
+    await service.markAttendance('match', 'p1', admin, 'ATTENDED')
+    await service.markAttendance('match', 'p1', admin, 'ABSENT')
+    expect((await service.get('match', ana)).confirmedCount).toBe(1)
+    expect((await service.participants('match', ana))[0]?.status).toBe('ABSENT')
+  })
+  test('a personal guest link preserves the seat and cannot be claimed by another account', async () => {
+    const { service, participants } = setup()
+    await service.addGuest('match', ana, 'Leo')
+    expect(await codeOf(service.invite('match', beto, 'p1'))).toBe('INVITATION_INVALID')
+    const { token } = await service.invite('match', ana, 'p1')
+    await service.acceptInvitation(token, outsider)
+    await service.acceptInvitation(token, outsider)
+    expect(participants).toHaveLength(1)
+    expect(participants[0]).toMatchObject({
+      id: 'p1',
+      playerId: outsider.playerId,
+      invitedById: ana.playerId,
+    })
+    expect(await codeOf(service.acceptInvitation(token, beto))).toBe('INVITATION_INVALID')
   })
 })

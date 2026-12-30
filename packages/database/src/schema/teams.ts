@@ -10,7 +10,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
-import { createdAt, id, updatedAt } from './columns'
+import { createdAt, id, instant, updatedAt } from './columns'
 import { paymentMethod, paymentValidationMode, teamRole } from './enums'
 import { players } from './players'
 
@@ -18,6 +18,7 @@ export const teams = pgTable('teams', {
   id: id(),
   name: varchar({ length: 60 }).notNull(),
   description: varchar({ length: 500 }),
+  deletedAt: instant(),
   badgePath: text(),
   primaryColor: varchar({ length: 7 }),
   secondaryColor: varchar({ length: 7 }),
@@ -66,3 +67,15 @@ export const teamSettings = pgTable(
   },
   (table) => [check('team_settings_guest_limit', sql`${table.defaultGuestLimit} >= 0`)],
 ).enableRLS()
+
+export const teamInvitations = pgTable('team_invitations', {
+  token: varchar({ length: 64 }).primaryKey(),
+  teamId: uuid()
+    .notNull()
+    .references(() => teams.id, { onDelete: 'cascade' }),
+  issuerId: uuid()
+    .notNull()
+    .references(() => players.id),
+  expiresAt: instant().notNull(),
+  acceptedById: uuid().references(() => players.id),
+}).enableRLS()

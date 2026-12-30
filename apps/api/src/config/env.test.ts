@@ -17,6 +17,8 @@ describe('parseEnv', () => {
       RECEIPTS_DIR: '.data/receipts',
       SUPABASE_RECEIPTS_BUCKET: 'receipts',
       AI_PROVIDER: 'none',
+      OCR_PYTHON: 'python',
+      OCR_SCRIPT: '../../experiments/receipt-ocr/receipt_ocr.py',
       AI_AUTO_CONFIRM: false,
       AI_DAILY_LIMIT: 50,
       AI_TEST_DATA_ONLY: false,
@@ -29,6 +31,7 @@ describe('parseEnv', () => {
   })
 
   test('requires the secret key only for Supabase storage', () => {
+    expect(parseEnv({ ...required, SUPABASE_SECRET_KEY: '' }).SUPABASE_SECRET_KEY).toBeUndefined()
     expect(() => parseEnv({ ...required, RECEIPT_STORAGE: 'supabase' })).toThrow(/SECRET_KEY/)
   })
 

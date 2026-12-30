@@ -64,6 +64,10 @@ export function createAnalysisRepository(database: Database): AnalysisRepository
           .from(paymentReceipts)
           .innerJoin(payments, eq(payments.id, paymentReceipts.paymentId))
           .innerJoin(matches, eq(matches.id, payments.matchId))
+          .innerJoin(
+            schema.teams,
+            and(eq(schema.teams.id, matches.teamId), sql`${schema.teams.deletedAt} is null`),
+          )
           .leftJoin(paymentAccounts, eq(paymentAccounts.id, payments.paymentAccountId))
           .where(
             and(

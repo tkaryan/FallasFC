@@ -15,8 +15,9 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 ## Equipos
 
 - Quien crea un equipo es su propietario.
-- Se agrega a alguien por el correo de su cuenta: debe haber ingresado al menos una vez. Todavía no hay invitaciones por enlace.
-- El propietario no puede salir del equipo ni cambiar de rol. Transferir la propiedad y eliminar el equipo aún no están disponibles.
+- Se agrega a alguien por el correo de su cuenta: debe haber ingresado al menos una vez. Un administrador también puede crear un enlace para incorporar a una persona: sirve una sola vez y vence a los siete días. Deja de servir si quien lo creó pierde el rol.
+- El propietario no puede salir del equipo ni cambiar de rol. Puede transferir la propiedad a un integrante, y queda como administrador.
+- Solo el propietario elimina el equipo. Sus integrantes pierden el acceso al equipo, a sus partidos, pagos y comprobantes; los registros se conservan en la base.
 - Un administrador puede quitar jugadores, no a otros administradores. Cualquiera, salvo el propietario, puede salir.
 - Solo los administradores ven los correos, la configuración y las cuentas de pago.
 - Cada administrador registra sus propias cuentas de Yape o Plin. Al quitarlas, o al perder el rol, se desactivan sin borrarse.
@@ -25,7 +26,7 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 ## Invitados
 
 - **Registrado:** crea su cuenta desde un enlace y gestiona su propio pago.
-- **Dependiente:** lo agrega un jugador, que puede pagar por él. Más adelante puede vincularse a una cuenta.
+- **Dependiente:** lo agrega un jugador, que puede pagar por él. Quien lo agregó puede enviarle un enlace personal (vence a los siete días) para que vincule su cuenta a ese cupo, sin duplicarlo.
 - Cada invitado ocupa un cupo.
 - El límite se hereda del equipo y puede cambiarse por partido.
 
@@ -49,7 +50,7 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Al salir un jugador, salen con él sus invitados sin cuenta. Los que tienen cuenta se quedan.
 - Los integrantes invitan con un enlace que vence al empezar el partido. Quien no es del equipo entra como invitado de quien lo compartió y cuenta para su límite.
 - Quien no es del equipo solo ve los partidos en los que está inscrito.
-- El registro de asistencia (`ATTENDED`, `ABSENT`) todavía no está disponible.
+- Desde la hora de inicio, un administrador marca quién asistió (`ATTENDED`) y quién faltó (`ABSENT`), y puede borrar la marca. No cambia cupos ni deudas. No aplica a la lista de espera ni a partidos en borrador o cancelados.
 
 ## Pagos
 

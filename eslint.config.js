@@ -15,7 +15,14 @@ const onlyPublicModuleApi = (regex) => ({
 
 export default defineConfig(
   {
-    ignores: ['**/node_modules/', '**/dist/', '**/build/', '**/.svelte-kit/', '**/coverage/'],
+    ignores: [
+      '**/node_modules/',
+      '**/dist/',
+      '**/build/',
+      '**/.svelte-kit/',
+      '**/coverage/',
+      '**/.venv/',
+    ],
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

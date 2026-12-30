@@ -1,6 +1,6 @@
 import type { MatchStatus, MatchSummary, ParticipantStatus } from '@fallas-fc/contracts'
 import { schema, type Database } from '@fallas-fc/database'
-import { and, asc, eq, gte, inArray, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, inArray, ne, or, sql } from 'drizzle-orm'
 import { notifyPlayers, type Notice } from '../../notifications'
 
 const { invitations, matches, matchParticipants, paymentAccounts, players, teamMembers, teams } =
@@ -52,11 +52,13 @@ export interface LockedMatch {
   /** Creates the participation, or reactivates a cancelled one at the end of the queue. */
   join(playerId: string, invitedById: string | null, status: ParticipantStatus): Promise<void>
   addGuest(fullName: string, invitedById: string, status: ParticipantStatus): Promise<void>
+  linkGuest(participantId: string, playerId: string): Promise<void>
   setStatus(participantId: string, status: ParticipantStatus): Promise<void>
   notify(playerIds: string[], notice: Omit<Notice, 'matchId'>): Promise<void>
 }
 
 export interface InvitationRecord {
+  participantId?: string | null
   matchId: string
   createdById: string
   inviterName: string
@@ -80,6 +82,7 @@ export interface MatchRepository {
   /** Returns `null` when the match does not exist. */
   locked<T>(matchId: string, work: (match: LockedMatch) => Promise<T>): Promise<T | null>
   createInvitation(invitation: {
+    participantId?: string
     matchId: string
     createdById: string
     token: string
@@ -118,7 +121,7 @@ export function createMatchRepository(database: Database): MatchRepository {
     executor
       .select(matchColumns)
       .from(matches)
-      .innerJoin(teams, eq(teams.id, matches.teamId))
+      .innerJoin(teams, and(eq(teams.id, matches.teamId), isNull(teams.deletedAt)))
       .where(eq(matches.id, matchId))
 
   async function participantsOf(executor: Executor, matchId: string) {
@@ -155,7 +158,7 @@ export function createMatchRepository(database: Database): MatchRepository {
         )`,
       })
       .from(matches)
-      .innerJoin(teams, eq(teams.id, matches.teamId))
+      .innerJoin(teams, and(eq(teams.id, matches.teamId), isNull(teams.deletedAt)))
 
   const toSummary = (row: MatchRecord & { confirmedCount: number }): MatchSummary => ({
     id: row.id,
@@ -281,6 +284,18 @@ export function createMatchRepository(database: Database): MatchRepository {
             await tx.update(matches).set(changes).where(eq(matches.id, matchId))
             Object.assign(match, changes)
           },
+          async linkGuest(participantId, playerId) {
+            await tx
+              .update(matchParticipants)
+              .set({ playerId })
+              .where(
+                and(
+                  eq(matchParticipants.matchId, matchId),
+                  eq(matchParticipants.id, participantId),
+                ),
+              )
+            await reload()
+          },
           async setStatus(participantId, status) {
             await tx
               .update(matchParticipants)
@@ -298,6 +313,7 @@ export function createMatchRepository(database: Database): MatchRepository {
     async findInvitation(token) {
       const [invitation] = await database
         .select({
+          participantId: invitations.participantId,
           matchId: invitations.matchId,
           createdById: invitations.createdById,
           inviterName: sql<string>`coalesce(${players.nickname}, ${players.fullName})`,

@@ -92,9 +92,14 @@ export const participantSchema = z.object({
   invitedByName: z.string().nullable(),
   isSelf: z.boolean(),
   canRemove: z.boolean(),
+  canMarkAttendance: z.boolean(),
+  canLinkGuest: z.boolean(),
 })
 export type Participant = z.infer<typeof participantSchema>
 export const participantListSchema = z.array(participantSchema)
+
+export const attendanceSchema = z.object({ status: z.enum(['ATTENDED', 'ABSENT', 'CONFIRMED']) })
+export type Attendance = z.infer<typeof attendanceSchema>['status']
 
 export const addGuestSchema = z.object({ fullName: fullNameSchema })
 export type AddGuest = z.infer<typeof addGuestSchema>
@@ -107,6 +112,7 @@ export const invitationTokenSchema = z.object({ token: z.string().regex(/^[\w-]{
 
 export const invitationPreviewSchema = z.object({
   matchId: z.uuid(),
+  linksGuest: z.boolean().optional(),
   matchName: z.string(),
   teamName: z.string(),
   inviterName: z.string(),

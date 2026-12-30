@@ -1,4 +1,5 @@
 import type {
+  Attendance,
   CreateMatch,
   Invitation,
   InvitationPreview,
@@ -42,7 +43,13 @@ export interface MatchService {
   leave(matchId: string, viewer: Viewer): Promise<Match>
   addGuest(matchId: string, viewer: Viewer, fullName: string): Promise<Match>
   removeParticipant(matchId: string, participantId: string, viewer: Viewer): Promise<void>
-  invite(matchId: string, viewer: Viewer): Promise<Invitation>
+  markAttendance(
+    matchId: string,
+    participantId: string,
+    viewer: Viewer,
+    status: Attendance,
+  ): Promise<void>
+  invite(matchId: string, viewer: Viewer, participantId?: string): Promise<Invitation>
   previewInvitation(token: string): Promise<InvitationPreview>
   acceptInvitation(token: string, viewer: Viewer): Promise<Match>
 }
@@ -256,6 +263,17 @@ export function createMatchService({
         status: p.status,
         invitedByName: p.invitedByName,
         isSelf: p.playerId === viewer.playerId,
+        canLinkGuest:
+          !p.hasAccount &&
+          p.invitedById === viewer.playerId &&
+          match.status !== 'DRAFT' &&
+          match.status !== 'CANCELLED',
+        canMarkAttendance:
+          canManage &&
+          hasStarted(match) &&
+          match.status !== 'CANCELLED' &&
+          match.status !== 'DRAFT' &&
+          p.status !== 'WAITLISTED',
         canRemove:
           !isOver(match.status) &&
           p.playerId !== viewer.playerId &&
@@ -348,26 +366,61 @@ export function createMatchService({
       })
     },
 
-    async invite(matchId, viewer) {
+    async markAttendance(matchId, participantId, viewer, status) {
+      const { canManage } = await access(matchId, viewer)
+      if (!canManage) throw fail(403, 'FORBIDDEN', 'Solo un administrador puede pasar lista.')
+      await locked(matchId, async (current) => {
+        const player = current.participants.find((p) => p.id === participantId)
+        if (
+          !player ||
+          !isActive(player) ||
+          player.status === 'WAITLISTED' ||
+          !hasStarted(current.match) ||
+          ['DRAFT', 'CANCELLED'].includes(current.match.status)
+        ) {
+          throw fail(
+            409,
+            'INVALID_ATTENDANCE',
+            'No se puede marcar asistencia en esta participación.',
+          )
+        }
+        await current.setStatus(participantId, status)
+      })
+    },
+
+    async invite(matchId, viewer, participantId) {
       const { match, role } = await access(matchId, viewer)
       if (!role) throw fail(403, 'FORBIDDEN', 'Solo los integrantes pueden invitar.')
-      ensureAcceptsPlayers(match)
-
+      if (!participantId) ensureAcceptsPlayers(match)
+      else if (match.status === 'CANCELLED' || match.status === 'DRAFT') throw invalidInvitation()
+      const expiresAt = participantId ? new Date(now().getTime() + 7 * 86400000) : match.startsAt
+      if (participantId) {
+        const player = (await matches.participants(matchId)).find((p) => p.id === participantId)
+        if (
+          !player ||
+          player.hasAccount ||
+          !isActive(player) ||
+          player.invitedById !== viewer.playerId
+        )
+          throw invalidInvitation()
+      }
       const bytes = crypto.getRandomValues(new Uint8Array(32))
       const token = Buffer.from(bytes).toString('base64url')
       await matches.createInvitation({
         matchId,
+        participantId,
         createdById: viewer.playerId,
         token,
-        expiresAt: match.startsAt,
+        expiresAt,
       })
-      return { token, expiresAt: match.startsAt.toISOString() }
+      return { token, expiresAt: expiresAt.toISOString() }
     },
 
     async previewInvitation(token) {
       const { invitation, match } = await findUsableInvitation(token)
       return {
         matchId: match.id,
+        linksGuest: Boolean(invitation.participantId),
         matchName: match.name,
         teamName: match.teamName,
         inviterName: invitation.inviterName,
@@ -383,8 +436,29 @@ export function createMatchService({
       const isMember = (await roleIn(match.teamId, viewer.userId)) !== null
 
       await locked(match.id, async (lockedMatch) => {
-        ensureAcceptsPlayers(lockedMatch.match)
+        if (!invitation.participantId) ensureAcceptsPlayers(lockedMatch.match)
+        else if (lockedMatch.match.status === 'CANCELLED' || lockedMatch.match.status === 'DRAFT')
+          throw invalidInvitation()
         const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
+        if (invitation.participantId) {
+          const target = lockedMatch.participants.find((p) => p.id === invitation.participantId)
+          if (target?.playerId === viewer.playerId) return
+          if (
+            !target ||
+            target.hasAccount ||
+            !isActive(target) ||
+            target.invitedById !== invitation.createdById
+          )
+            throw invalidInvitation()
+          if (own || viewer.playerId === target.invitedById)
+            throw fail(
+              409,
+              'ALREADY_REGISTERED',
+              'Tu cuenta ya tiene una participación o es la del anfitrión.',
+            )
+          await lockedMatch.linkGuest(target.id, viewer.playerId)
+          return
+        }
         if (own && isActive(own)) return
         // Members sign up on their own; anyone else counts as the inviter's guest.
         const invitedById = isMember ? null : invitation.createdById

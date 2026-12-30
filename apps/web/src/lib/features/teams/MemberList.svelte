@@ -8,7 +8,15 @@
   import { createProfileQuery } from '../profile/index.js'
   import AddMemberForm from './AddMemberForm.svelte'
   import { ROLE_LABELS } from './labels'
-  import { createMembersQuery, removeMember, setMemberRole, teamKeys } from './queries'
+  import {
+    deleteTeam,
+    transferOwnership,
+    inviteToTeam,
+    createMembersQuery,
+    removeMember,
+    setMemberRole,
+    teamKeys,
+  } from './queries'
 
   const { team }: { team: Team } = $props()
 
@@ -42,7 +50,24 @@
   const canRemove = (member: TeamMember) =>
     member.role !== 'OWNER' &&
     (isSelf(member) || team.role === 'OWNER' || (team.role === 'ADMIN' && member.role === 'MEMBER'))
-  const failure = $derived(change.error ?? remove.error)
+  const transfer = createMutation(() => ({
+    mutationFn: (id: string) => transferOwnership(team.id, id),
+    onSuccess: () => queryClient.invalidateQueries(),
+  }))
+  const deletion = createMutation(() => ({
+    mutationFn: () => deleteTeam(team.id),
+    onSuccess: async () => {
+      await goto(resolve('/'))
+      queryClient.clear()
+    },
+  }))
+  const invitation = createMutation(() => ({
+    mutationFn: async () =>
+      location.origin + resolve('/invite') + '#team:' + (await inviteToTeam(team.id)).token,
+  }))
+  const failure = $derived(
+    transfer.error ?? deletion.error ?? invitation.error ?? change.error ?? remove.error,
+  )
 </script>
 
 <section class="mt-8" aria-labelledby="members">
@@ -59,6 +84,14 @@
           </p>
           <div class="mt-2 flex flex-wrap gap-2 empty:hidden">
             {#if team.role === 'OWNER' && member.role !== 'OWNER'}
+              <ConfirmButton
+                label="Transferir propiedad"
+                describe={'Transferir la propiedad a ' + member.fullName}
+                disabled={transfer.isPending}
+                onconfirm={() => {
+                  transfer.mutate(member.id)
+                }}
+              />
               <Button
                 variant="secondary"
                 disabled={change.isPending}
@@ -89,4 +122,31 @@
   {/if}
 
   {#if team.role !== 'MEMBER'}<AddMemberForm teamId={team.id} />{/if}
+  {#if team.role !== 'MEMBER'}
+    <Button
+      variant="secondary"
+      disabled={invitation.isPending}
+      onclick={() => {
+        invitation.mutate()
+      }}
+    >
+      Crear enlace para un integrante
+    </Button>
+    {#if invitation.data}<p class="mt-2 break-all">
+        Enlace de un uso, válido por siete días: {invitation.data}
+      </p>{/if}
+  {/if}
+  {#if team.role === 'OWNER'}
+    <div class="mt-8 border-t border-line pt-4">
+      <p class="mb-2">Eliminar el equipo quita el acceso a todos sus integrantes y partidos.</p>
+      <ConfirmButton
+        label="Eliminar equipo"
+        describe="Eliminar equipo"
+        disabled={deletion.isPending}
+        onconfirm={() => {
+          deletion.mutate()
+        }}
+      />
+    </div>
+  {/if}
 </section>

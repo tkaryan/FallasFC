@@ -25,10 +25,12 @@ const envSchema = z
     /** Where receipt images are kept. */
     RECEIPT_STORAGE: z.enum(['local', 'supabase']).default('local'),
     RECEIPTS_DIR: z.string().min(1).default('.data/receipts'),
-    SUPABASE_SECRET_KEY: z.string().min(1).optional(),
+    SUPABASE_SECRET_KEY: optional,
     SUPABASE_RECEIPTS_BUCKET: z.string().min(1).default('receipts'),
     /** Reading of receipts. `none` keeps the review fully manual. */
-    AI_PROVIDER: z.enum(['none', 'openrouter']).default('none'),
+    AI_PROVIDER: z.enum(['none', 'openrouter', 'local']).default('none'),
+    OCR_PYTHON: z.string().min(1).default('python'),
+    OCR_SCRIPT: z.string().min(1).default('../../experiments/receipt-ocr/receipt_ocr.py'),
     AI_MODEL: optional,
     OPENROUTER_API_KEY: optional,
     AI_AUTO_CONFIRM: flag,

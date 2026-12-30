@@ -41,6 +41,23 @@ describe.skipIf(!url)('team repositories', () => {
     })
   })
 
+  test('invite is single-use; transfer and deletion require the current owner', async () => {
+    const [owner, next, other] = await Promise.all([newPlayer(), newPlayer(), newPlayer()])
+    const id = await teams.create(owner.playerId, { name: 'Equipo' })
+    const link = await teams.invite(id, owner.playerId)
+    expect(await teams.accept(link, owner.playerId)).toBe(id)
+    expect(await teams.accept(link, next.playerId)).toBe(id)
+    expect(await teams.accept(link, next.playerId)).toBe(id)
+    expect(await teams.accept(link, other.playerId)).toBeNull()
+    const target = (await members.list(id)).find((m) => m.playerId === next.playerId)
+    if (!target) throw Error('Missing invited player')
+    expect(await teams.transfer(id, other.playerId, target.id)).toBe(false)
+    expect(await teams.transfer(id, owner.playerId, target.id)).toBe(true)
+    expect(await teams.remove(id, owner.playerId)).toBe(false)
+    expect(await teams.remove(id, next.playerId)).toBe(true)
+    expect(await teams.findForMember(id, next.userId)).toBeNull()
+    expect(await teams.accept(link, next.playerId)).toBeNull()
+  })
   test('manages members and disables the accounts of whoever stops being admin', async () => {
     const [owner, other, stranger] = await Promise.all([newPlayer(), newPlayer(), newPlayer()])
     const teamId = await teams.create(owner.playerId, { name: 'Equipo' })

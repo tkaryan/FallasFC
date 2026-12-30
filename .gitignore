@@ -30,3 +30,7 @@ Thumbs.db
 .data/
 # Real receipts used to try the AI: personal data, never committed.
 apps/api/test-receipts/real*
+
+# Python experiments
+.venv/
+__pycache__/

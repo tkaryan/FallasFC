@@ -6,6 +6,7 @@ import {
   matchSchema,
   matchSummaryListSchema,
   participantListSchema,
+  type Attendance,
   type CreateMatch,
   type UpdateMatch,
 } from '@fallas-fc/contracts'
@@ -75,6 +76,19 @@ export const addGuest = async (matchId: string, fullName: string) =>
 export const removeParticipant = async (matchId: string, participantId: string) =>
   expectSuccess(
     await one.participants[':participantId'].$delete({ param: { matchId, participantId } }),
+  )
+
+export const markAttendance = async (matchId: string, participantId: string, status: Attendance) =>
+  expectSuccess(
+    await one.participants[':participantId'].attendance.$patch({
+      param: { matchId, participantId },
+      json: { status },
+    }),
+  )
+export const createGuestLink = async (matchId: string, participantId: string) =>
+  readResponse(
+    await one.participants[':participantId'].invite.$post({ param: { matchId, participantId } }),
+    invitationSchema,
   )
 
 export const createInvitation = async (matchId: string) =>

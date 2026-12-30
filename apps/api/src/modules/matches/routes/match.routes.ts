@@ -1,5 +1,6 @@
 import {
   addGuestSchema,
+  attendanceSchema,
   createMatchSchema,
   invitationTokenSchema,
   updateMatchSchema,
@@ -58,6 +59,27 @@ export function createMatchRoutes({
     )
     .get('/:matchId/participants', requireAuth, viewer, async (c) =>
       c.json(await matchService.participants(matchId(c), c.var.viewer)),
+    )
+    .patch(
+      '/:matchId/participants/:participantId/attendance',
+      requireAuth,
+      viewer,
+      validateJson(attendanceSchema),
+      async (c) => {
+        await matchService.markAttendance(
+          matchId(c),
+          parseId(c.req.param('participantId')),
+          c.var.viewer,
+          c.req.valid('json').status,
+        )
+        return c.body(null, 204)
+      },
+    )
+    .post('/:matchId/participants/:participantId/invite', requireAuth, viewer, async (c) =>
+      c.json(
+        await matchService.invite(matchId(c), c.var.viewer, parseId(c.req.param('participantId'))),
+        201,
+      ),
     )
     .delete('/:matchId/participants/:participantId', requireAuth, viewer, async (c) => {
       const participantId = parseId(c.req.param('participantId'))

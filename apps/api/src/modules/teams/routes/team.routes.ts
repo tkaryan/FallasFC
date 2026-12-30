@@ -1,5 +1,6 @@
 import {
   addMemberSchema,
+  invitationTokenSchema,
   createPaymentAccountSchema,
   createTeamSchema,
   updateMemberRoleSchema,
@@ -60,6 +61,41 @@ export function createTeamRoutes({
       const team = await teamRepository.findForMember(teamId, c.var.identity.userId)
       if (!team) throw new Error('The new team cannot be read')
       return c.json(team, 201)
+    })
+    .post('/accept-invitation', requireAuth, validateJson(invitationTokenSchema), async (c) => {
+      const id = await teamRepository.accept(
+        c.req.valid('json').token,
+        await playerIdOf(c.var.identity),
+      )
+      if (!id) throw notFound('INVALID_LINK', 'Este enlace ya no está disponible.')
+      return c.json({ id })
+    })
+    .post('/:teamId/invitations', requireAuth, requireTeamRole('ADMIN'), async (c) =>
+      c.json(
+        { token: await teamRepository.invite(c.var.team.id, await playerIdOf(c.var.identity)) },
+        201,
+      ),
+    )
+    .post(
+      '/:teamId/members/:memberId/ownership',
+      requireAuth,
+      requireTeamRole('OWNER'),
+      async (c) => {
+        if (
+          !(await teamRepository.transfer(
+            c.var.team.id,
+            await playerIdOf(c.var.identity),
+            parseId(c.req.param('memberId')),
+          ))
+        )
+          throw notFound('MEMBER_NOT_FOUND', 'No se pudo transferir la propiedad.')
+        return c.body(null, 204)
+      },
+    )
+    .delete('/:teamId', requireAuth, requireTeamRole('OWNER'), async (c) => {
+      if (!(await teamRepository.remove(c.var.team.id, await playerIdOf(c.var.identity))))
+        throw notFound('TEAM_NOT_FOUND', 'Equipo no disponible.')
+      return c.body(null, 204)
     })
     .get('/:teamId', requireAuth, requireTeamRole('MEMBER'), (c) => c.json(c.var.team))
     .patch(

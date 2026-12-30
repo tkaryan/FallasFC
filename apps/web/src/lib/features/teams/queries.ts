@@ -1,6 +1,7 @@
 import { api } from '#lib/api/client.js'
 import { expectSuccess, readResponse } from '#lib/api/response.js'
 import {
+  invitationSchema,
   paymentAccountListSchema,
   paymentAccountSchema,
   teamListSchema,
@@ -23,6 +24,21 @@ export const teamKeys = {
 }
 
 const one = api.teams[':teamId']
+
+export const transferOwnership = async (teamId: string, memberId: string) =>
+  expectSuccess(await one.members[':memberId'].ownership.$post({ param: { teamId, memberId } }))
+export const deleteTeam = async (teamId: string) =>
+  expectSuccess(await one.$delete({ param: { teamId } }))
+export const inviteToTeam = async (teamId: string) =>
+  readResponse(
+    await one.invitations.$post({ param: { teamId } }),
+    invitationSchema.pick({ token: true }),
+  )
+export const acceptTeamInvitation = async (token: string) =>
+  readResponse(
+    await api.teams['accept-invitation'].$post({ json: { token } }),
+    teamSchema.pick({ id: true }),
+  )
 
 export const createTeamsQuery = () =>
   createQuery(() => ({

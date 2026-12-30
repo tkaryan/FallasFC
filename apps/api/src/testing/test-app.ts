@@ -17,6 +17,10 @@ const notUsed = () => Promise.reject(new Error('Not expected in this test'))
 export const fakeTeamRepository = (overrides: Partial<TeamRepository> = {}): TeamRepository => ({
   findForMember: () => Promise.resolve(null),
   listForMember: notUsed,
+  transfer: notUsed,
+  remove: notUsed,
+  invite: notUsed,
+  accept: notUsed,
   create: notUsed,
   update: notUsed,
   findSettings: notUsed,
@@ -40,6 +44,7 @@ export function createTestApp(overrides: Partial<AppDependencies> = {}) {
       leave: notUsed,
       addGuest: notUsed,
       removeParticipant: notUsed,
+      markAttendance: notUsed,
       invite: notUsed,
       previewInvitation: notUsed,
       acceptInvitation: notUsed,

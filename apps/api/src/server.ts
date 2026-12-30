@@ -18,6 +18,7 @@ import {
 import {
   createAnalysisRepository,
   createAnalysisService,
+  createLocalAnalyzer,
   createLocalReceiptStorage,
   createOpenRouterAnalyzer,
   createPaymentRepository,
@@ -102,21 +103,26 @@ const deliveryTimer =
 
 const ANALYSIS_INTERVAL_MS = 5_000
 let analyzing: Promise<void> | null = null
-const analysis =
-  env.AI_PROVIDER === 'openrouter' && env.OPENROUTER_API_KEY && env.AI_MODEL
-    ? createAnalysisService({
-        analyzer: createOpenRouterAnalyzer({
+const analyzer =
+  env.AI_PROVIDER === 'local'
+    ? createLocalAnalyzer(env.OCR_PYTHON, env.OCR_SCRIPT)
+    : env.AI_PROVIDER === 'openrouter' && env.OPENROUTER_API_KEY && env.AI_MODEL
+      ? createOpenRouterAnalyzer({
           apiKey: env.OPENROUTER_API_KEY,
           model: env.AI_MODEL,
-        }),
-        analyses: createAnalysisRepository(database),
-        payments: createPaymentRepository(database),
-        matches: createMatchRepository(database),
-        storage: receiptStorage,
-        autoConfirm: env.AI_AUTO_CONFIRM,
-        dailyLimit: env.AI_DAILY_LIMIT,
-      })
-    : null
+        })
+      : null
+const analysis = analyzer
+  ? createAnalysisService({
+      analyzer,
+      analyses: createAnalysisRepository(database),
+      payments: createPaymentRepository(database),
+      matches: createMatchRepository(database),
+      storage: receiptStorage,
+      autoConfirm: env.AI_AUTO_CONFIRM,
+      dailyLimit: env.AI_DAILY_LIMIT,
+    })
+  : null
 const analysisTimer =
   analysis &&
   setInterval(() => {
