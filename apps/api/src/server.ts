@@ -9,6 +9,7 @@ import {
   createProfileService,
 } from './modules/players'
 import { createMatchRepository, createMatchService } from './modules/matches'
+import { createStatsRepository, createStatsService } from './modules/stats'
 import {
   createDeliveryService,
   createNotificationRepository,
@@ -58,6 +59,11 @@ const app = createApp({
   push: { repository: pushRepository, publicKey: vapid?.publicKey ?? null },
   notificationRepository: createNotificationRepository(database),
   healthService: createHealthService(createHealthRepository(database)),
+  statsService: createStatsService({
+    stats: createStatsRepository(database),
+    matches: createMatchRepository(database),
+    teams: createTeamRepository(database),
+  }),
   matchService: createMatchService({
     matches: createMatchRepository(database),
     teams: createTeamRepository(database),

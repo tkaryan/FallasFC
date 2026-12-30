@@ -39,7 +39,8 @@
         Fallas FC
       </a>
       {#if session.status === 'authenticated'}
-        <span class="flex gap-4">
+        <span class="flex flex-wrap justify-end gap-x-4 gap-y-1">
+          <a class="underline" href={resolve('/(app)/player')}>Mi jugador</a>
           <NotificationLink />
           <a class="underline" href={resolve('/(app)/profile')}>Mi perfil</a>
         </span>

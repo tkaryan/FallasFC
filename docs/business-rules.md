@@ -52,6 +52,16 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Quien no es del equipo solo ve los partidos en los que está inscrito.
 - Desde la hora de inicio, un administrador marca quién asistió (`ATTENDED`) y quién faltó (`ABSENT`), y puede borrar la marca. No cambia cupos ni deudas. No aplica a la lista de espera ni a partidos en borrador o cancelados.
 
+## Goles, asistencias y MVP
+
+- Desde la hora de inicio, un administrador registra los goles y asistencias de cada jugador (de 0 a 30). Puede corregirlos después.
+- La votación al MVP abre cuando termina el partido y dura 48 horas. Votan quienes jugaron y tienen cuenta: un voto cada uno, que pueden cambiar mientras siga abierta.
+- Nadie vota por sí mismo. Se puede votar por un invitado sin cuenta.
+- Los ganadores se muestran solo al cerrar. Si hay empate, ganan todos los empatados.
+- A quien se marca como ausente no le cuentan sus goles ni su voto.
+- Un partido cuenta como jugado si se marcó la asistencia o la persona tiene un gol o una asistencia.
+- La tabla del equipo no incluye invitados sin cuenta. Quien vincula su cuenta a un cupo conserva lo registrado en él.
+
 ## Pagos
 
 - Estados visibles: Pendiente, Revisión y Confirmado. Los motivos y métodos de validación se guardan aparte.

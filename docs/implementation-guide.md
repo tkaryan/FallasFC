@@ -110,6 +110,16 @@ docker compose --profile app up --build
 
 Aplica las migraciones y levanta base de datos, API y web en los mismos puertos. Lee `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` de un `.env` en la raíz. No puede ejecutarse a la vez que `bun dev`.
 
+### Publicación temporal (Cloudflare)
+
+Para que otros la prueben desde su celular, con la base levantada y `bun dev` detenido:
+
+```powershell
+.\scripts\publish-tunnel.ps1
+```
+
+Aplica las migraciones, compila la web y abre dos Quick Tunnels. No escribe en los `.env`. Falta un paso manual: poner la dirección que imprime en Supabase (Authentication → URL Configuration). La dirección cambia en cada ejecución y la app solo responde mientras el equipo esté encendido. Los comprobantes se leen con el OCR local (o ninguno), nunca con un modelo en la nube. No sustituye a un despliegue.
+
 ## 5. Añadir una funcionalidad
 
 1. **Contrato:** esquema Zod en `packages/contracts/src`, exportado en su `index.ts`.

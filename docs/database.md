@@ -52,6 +52,8 @@ Todas existen salvo `payment_events`, prevista para la V1.1.
 | `matches`             | Partidos                         |
 | `match_participants`  | Participantes e invitados        |
 | `invitations`         | Enlaces de invitación            |
+| `match_stats`         | Goles y asistencias por partido  |
+| `mvp_votes`           | Votos al MVP                     |
 | `payment_accounts`    | Cuentas receptoras               |
 | `payments`            | Pagos                            |
 | `payment_allocations` | Distribución de importes         |

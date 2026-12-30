@@ -49,6 +49,13 @@ export function createTestApp(overrides: Partial<AppDependencies> = {}) {
       previewInvitation: notUsed,
       acceptInvitation: notUsed,
     },
+    statsService: {
+      match: notUsed,
+      record: notUsed,
+      vote: notUsed,
+      ranking: notUsed,
+      player: notUsed,
+    },
     paymentService: {
       board: notUsed,
       summary: notUsed,

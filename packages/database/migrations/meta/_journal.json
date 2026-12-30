@@ -15,6 +15,13 @@
       "when": 1798650422826,
       "tag": "0001_fast_vin_gonzales",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798659084821,
+      "tag": "0002_chemical_warstar",
+      "breakpoints": true
     }
   ]
 }
