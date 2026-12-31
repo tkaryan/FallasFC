@@ -1,5 +1,11 @@
 import { fromDateTimeInput, toDateTimeInput } from '#lib/utils/date.js'
-import { createMatchSchema, splitCost, type Match } from '@fallas-fc/contracts'
+import {
+  createMatchSchema,
+  fullNameSchema,
+  signUpSchema,
+  splitCost,
+  type Match,
+} from '@fallas-fc/contracts'
 import { z } from 'zod'
 
 const { shape } = createMatchSchema
@@ -64,3 +70,28 @@ export const toMatchValues = (match?: Match) => ({
   waitlistEnabled: match?.waitlistEnabled ?? true,
   paymentAccountId: match?.paymentAccountId ?? '',
 })
+
+export const guestField = (index: number) => `guest${String(index)}`
+
+/** Indexable: there is one text field per possible guest. */
+export const toSignUpValues = (
+  maxGuests: number,
+  method: string,
+): Record<string, string> & { method: string } => ({
+  ...Object.fromEntries(Array.from({ length: maxGuests }, (_, index) => [guestField(index), ''])),
+  method,
+})
+
+/** Only the fields on screen count, so how many there are is read on each submission. */
+export const signUpFormSchema = (guestCount: () => number) =>
+  z.looseObject({ method: signUpSchema.shape.method }).transform((values, context) => ({
+    method: values.method,
+    guests: Array.from({ length: guestCount() }, (_, index) => {
+      const field = guestField(index)
+      const name = fullNameSchema.safeParse(values[field] ?? '')
+      if (name.success) return name.data
+      const message = name.error.issues[0]?.message ?? 'Ingresa el nombre.'
+      context.addIssue({ code: 'custom', path: [field], message })
+      return ''
+    }),
+  }))

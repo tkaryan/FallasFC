@@ -9,6 +9,7 @@ import { createProfileRepository } from '../../players'
 import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
 import { createAnalysisService, type AnalysisDependencies } from '../services/analysis.service'
 import { createAnalysisRepository } from './analysis.repository'
+import { createEnrollmentService } from '../services/enrollment.service'
 import { createPaymentService } from '../services/payment.service'
 import { createLocalReceiptStorage } from '../storage/receipt-storage'
 import { createPaymentRepository } from './payment.repository'
@@ -35,6 +36,52 @@ describe.skipIf(!url)('payments against PostgreSQL', () => {
 
   afterAll(() => database.$client.close())
 
+  test('signs up and pays with one receipt, and a retry changes nothing', async () => {
+    const people = await Promise.all(
+      ['Dueña', 'Ana'].map(async (fullName) => {
+        const userId = crypto.randomUUID()
+        await profiles.save({ userId, email: `${userId}@example.com`, fullName })
+        const profile = await profiles.findByUserId(userId)
+        if (!profile) throw new Error('Fixture was not created')
+        return { userId, playerId: profile.playerId }
+      }),
+    )
+    const [owner, ana] = people
+    if (!owner || !ana) throw new Error('Fixture was not created')
+    const teamId = await teams.create(owner.playerId, { name: 'Equipo' })
+    await database.insert(schema.teamMembers).values({ teamId, playerId: ana.playerId })
+    const match = await matchService.create(teamId, owner, {
+      name: 'Jueves',
+      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+      venueName: 'Cancha',
+      reservationCost: '80',
+      pricePerPerson: '8.10',
+      maxParticipants: 4,
+    })
+    await matchService.update(match.id, owner, { status: 'OPEN' })
+    expect(matchService.join(match.id, ana)).rejects.toMatchObject({ code: 'RECEIPT_REQUIRED' })
+
+    const enrollment = createEnrollmentService({ matches: matchService, payments: service })
+    const values = {
+      self: true,
+      guests: ['Amigo'],
+      method: 'YAPE' as const,
+      idempotencyKey: crypto.randomUUID(),
+    }
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    const png = new Uint8Array([...signature, ...new TextEncoder().encode(crypto.randomUUID())])
+    const signUp = () => enrollment.signUp({ matchId: match.id }, ana, values, png)
+    expect((await signUp()).confirmedCount).toBe(2)
+    const after = await signUp()
+    expect(after.confirmedCount).toBe(2)
+    expect(after.viewer).toMatchObject({ status: 'CONFIRMED', hasPaid: true, guestsUsed: 1 })
+
+    const board = await service.board(match.id, owner)
+    expect(board.payments).toMatchObject([{ amount: '16.20', status: 'REVIEW' }])
+    expect(board.payments[0]?.receiptIds).toHaveLength(1)
+  })
+
   test('records one payment for simultaneous requests and audits its confirmation', async () => {
     const userId = crypto.randomUUID()
     await profiles.save({ userId, email: `${userId}@example.com`, fullName: 'Dueña' })
@@ -59,11 +106,12 @@ describe.skipIf(!url)('payments against PostgreSQL', () => {
     const participantIds = (await service.board(match.id, owner)).debts.map((d) => d.participantId)
 
     const declare = () =>
-      service.declare(match.id, owner, {
-        participantIds,
-        method: 'YAPE',
-        idempotencyKey: crypto.randomUUID(),
-      })
+      service.declare(
+        match.id,
+        owner,
+        { participantIds, method: 'CASH', idempotencyKey: crypto.randomUUID() },
+        null,
+      )
     const results = await Promise.allSettled([declare(), declare()])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
 

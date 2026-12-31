@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { matchStatusSchema, participantStatusSchema, walletProviderSchema } from './enums'
+import {
+  matchStatusSchema,
+  participantStatusSchema,
+  paymentMethodSchema,
+  walletProviderSchema,
+} from './enums'
 import { fullNameSchema } from './profile'
 import { MAX_GUEST_LIMIT } from './team'
 
@@ -75,16 +80,24 @@ export const matchSummarySchema = z.object({
 export type MatchSummary = z.infer<typeof matchSummarySchema>
 export const matchSummaryListSchema = z.array(matchSummarySchema)
 
+const recipientSchema = z
+  .object({ provider: walletProviderSchema, holderName: z.string(), phone: z.string() })
+  .nullable()
+
+/** How to pay for a seat that needs a receipt right now. Empty when it does not. */
+const receiptMethodsSchema = z.array(paymentMethodSchema)
+
 export const matchSchema = matchSummarySchema.extend({
   venueUrl: z.string().nullable(),
   reservationCost: z.string(),
   guestLimit: z.number(),
   waitlistEnabled: z.boolean(),
   paymentAccountId: z.uuid().nullable(),
-  recipient: z
-    .object({ provider: walletProviderSchema, holderName: z.string(), phone: z.string() })
-    .nullable(),
+  recipient: recipientSchema,
+  receiptMethods: receiptMethodsSchema,
   viewer: z.object({
+    /** Already paid, for example before leaving the match. */
+    hasPaid: z.boolean(),
     canManage: z.boolean(),
     isMember: z.boolean(),
     status: participantStatusSchema.nullable(),
@@ -128,5 +141,7 @@ export const invitationPreviewSchema = z.object({
   venueName: z.string(),
   pricePerPerson: z.string(),
   currency: z.string(),
+  recipient: recipientSchema,
+  receiptMethods: receiptMethodsSchema,
 })
 export type InvitationPreview = z.infer<typeof invitationPreviewSchema>

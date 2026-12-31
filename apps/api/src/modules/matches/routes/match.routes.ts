@@ -3,6 +3,7 @@ import {
   attendanceSchema,
   createMatchSchema,
   invitationTokenSchema,
+  saveLineupSchema,
   updateMatchSchema,
 } from '@fallas-fc/contracts'
 import { Hono } from 'hono'
@@ -12,6 +13,7 @@ import { validateJson } from '../../../shared/validate-json'
 import type { AuthEnv, RequireAuth } from '../../auth'
 import type { ProfileService } from '../../players'
 import type { RequireTeamRole } from '../../teams'
+import type { LineupService } from '../services/lineup.service'
 import type { MatchService, Viewer } from '../services/match.service'
 
 export interface MatchRouteDependencies {
@@ -19,6 +21,7 @@ export interface MatchRouteDependencies {
   requireTeamRole: RequireTeamRole
   profileService: ProfileService
   matchService: MatchService
+  lineupService: LineupService
 }
 
 export function createMatchRoutes({
@@ -26,6 +29,7 @@ export function createMatchRoutes({
   requireTeamRole,
   profileService,
   matchService,
+  lineupService,
 }: MatchRouteDependencies) {
   /** Always used after `requireAuth`. */
   const viewer = createMiddleware<AuthEnv & { Variables: { viewer: Viewer } }>(async (c, next) => {
@@ -60,6 +64,13 @@ export function createMatchRoutes({
     .get('/:matchId/participants', requireAuth, viewer, async (c) =>
       c.json(await matchService.participants(matchId(c), c.var.viewer)),
     )
+    .get('/:matchId/lineup', requireAuth, viewer, async (c) =>
+      c.json(await lineupService.get(matchId(c), c.var.viewer)),
+    )
+    .put('/:matchId/lineup', requireAuth, viewer, validateJson(saveLineupSchema), async (c) => {
+      await lineupService.save(matchId(c), c.var.viewer, c.req.valid('json'))
+      return c.body(null, 204)
+    })
     .patch(
       '/:matchId/participants/:participantId/attendance',
       requireAuth,

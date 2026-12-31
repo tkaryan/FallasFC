@@ -8,7 +8,12 @@ import {
   createProfileRepository,
   createProfileService,
 } from './modules/players'
-import { createMatchRepository, createMatchService } from './modules/matches'
+import {
+  createLineupRepository,
+  createLineupService,
+  createMatchRepository,
+  createMatchService,
+} from './modules/matches'
 import {
   createCardRepository,
   createCardService,
@@ -24,6 +29,7 @@ import {
 import {
   createAnalysisRepository,
   createAnalysisService,
+  createEnrollmentService,
   createLocalAnalyzer,
   createLocalReceiptStorage,
   createOpenRouterAnalyzer,
@@ -66,7 +72,19 @@ const matchService = createMatchService({
   paymentAccounts: createPaymentAccountRepository(database),
 })
 
+const paymentService = createPaymentService({
+  payments: createPaymentRepository(database),
+  matches: createMatchRepository(database),
+  teams: createTeamRepository(database),
+  storage: receiptStorage,
+})
+
 const app = createApp({
+  enrollmentService: createEnrollmentService({ matches: matchService, payments: paymentService }),
+  lineupService: createLineupService({
+    lineups: createLineupRepository(database),
+    matches: matchService,
+  }),
   cardService: createCardService({
     cards: createCardRepository(database),
     stats: createStatsRepository(database),
@@ -80,12 +98,7 @@ const app = createApp({
     teams: createTeamRepository(database),
   }),
   matchService,
-  paymentService: createPaymentService({
-    payments: createPaymentRepository(database),
-    matches: createMatchRepository(database),
-    teams: createTeamRepository(database),
-    storage: receiptStorage,
-  }),
+  paymentService,
   memberService: createMemberService(createMemberRepository(database)),
   paymentAccountRepository: createPaymentAccountRepository(database),
   playerRepository: createPlayerRepository(database),

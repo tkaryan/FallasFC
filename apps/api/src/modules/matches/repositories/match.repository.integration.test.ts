@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { createProfileRepository } from '../../players'
 import { createPaymentAccountRepository, createTeamRepository } from '../../teams'
 import { createMatchService } from '../services/match.service'
+import { createLineupRepository } from './lineup.repository'
 import { createMatchRepository } from './match.repository'
 
 const url = process.env.TEST_DATABASE_URL
@@ -50,7 +51,9 @@ describe.skipIf(!url)('matches against PostgreSQL', () => {
     await Promise.all([
       service.join(created.id, owner),
       service.addGuest(created.id, owner, 'Invitado Uno').catch(() => null),
-      ...guests.map((guest) => service.acceptInvitation(token, guest).catch(() => null)),
+      ...guests.map((guest) =>
+        service.signUp({ token }, guest, { self: true, guests: [] }).catch(() => null),
+      ),
     ])
 
     const after = await service.get(created.id, owner)
@@ -62,6 +65,38 @@ describe.skipIf(!url)('matches against PostgreSQL', () => {
     expect(await matches.listForPlayer(owner.playerId, new Date())).toMatchObject([
       { id: created.id, confirmedCount: 3 },
     ])
+  })
+
+  test('keeps the lineup of seated players and forgets whoever left', async () => {
+    const owner = await newPlayer()
+    const teamId = await teams.create(owner.playerId, { name: 'Equipo' })
+    const created = await service.create(teamId, owner, {
+      name: 'Sábado',
+      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+      venueName: 'Cancha',
+      reservationCost: '0',
+      maxParticipants: 12,
+    })
+    await service.update(created.id, owner, { status: 'OPEN' })
+    await service.join(created.id, owner)
+    const lineups = createLineupRepository(database)
+    const [player] = (await lineups.find(created.id)).players
+    const participantId = player?.participantId ?? ''
+    expect(player?.spot).toBeNull()
+
+    const stranger = { participantId: crypto.randomUUID(), x: 10, y: 10 }
+    const spots = [{ participantId, x: 50, y: 95 }, stranger]
+    await lineups.save(created.id, { pitchSize: 7, spots })
+    expect(await lineups.find(created.id)).toMatchObject({
+      pitchSize: 7,
+      players: [{ participantId, spot: { x: 50, y: 95 } }],
+    })
+
+    await service.leave(created.id, owner)
+    expect((await lineups.find(created.id)).players).toEqual([])
+    await service.join(created.id, owner)
+    expect((await lineups.find(created.id)).players[0]?.spot).toBeNull()
   })
 
   test('closes at kickoff, finishes at the end and asks for votes only once', async () => {

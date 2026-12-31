@@ -5,6 +5,7 @@
   import type { UpdateMatch } from '@fallas-fc/contracts'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { isUpcoming, PARTICIPANT_LABELS, money, takesPlayers } from './labels'
+  import SignUpForm from './SignUpForm.svelte'
   import { createMatchQuery, joinMatch, leaveMatch, matchKeys, updateMatch } from './queries'
 
   const { matchId }: { matchId: string } = $props()
@@ -61,6 +62,15 @@
       {#if action.error}<Alert tone="danger">{apiErrorMessage(action.error)}</Alert>{/if}
       {#if data.viewer.status}
         <Alert tone="success">Tu inscripción: {PARTICIPANT_LABELS[data.viewer.status]}.</Alert>
+        {#if data.viewer.status === 'CONFIRMED' && !data.viewer.hasPaid && !data.viewer.canManage && Number(data.pricePerPerson) > 0}
+          <!-- eslint-disable svelte/no-navigation-without-resolve -- same page: only the query changes -->
+          <p>
+            Falta tu pago. <a class="font-semibold underline" href="?ver=pagos">
+              Enviar la captura
+            </a>
+          </p>
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        {/if}
         {#if upcoming && data.status !== 'CANCELLED'}
           <ConfirmButton
             label="Salir del partido"
@@ -71,6 +81,20 @@
             }}
           />
         {/if}
+      {:else if takesPlayers(data) && data.viewer.isMember && data.receiptMethods.length > 0 && !data.viewer.hasPaid}
+        <h2 class="font-poster text-2xl font-extrabold text-pitch uppercase italic">Inscribirme</h2>
+        <p class="pb-2 text-muted">Paga tu cupo y adjunta la captura: con eso quedas inscrito.</p>
+        <SignUpForm
+          target={{ matchId }}
+          match={data}
+          maxGuests={Math.max(
+            0,
+            Math.min(
+              data.guestLimit - data.viewer.guestsUsed,
+              data.maxParticipants - data.confirmedCount - 1,
+            ),
+          )}
+        />
       {:else if takesPlayers(data) && data.viewer.isMember}
         <Button
           class="w-full text-lg"
@@ -88,6 +112,12 @@
   {#if data.viewer.canManage && data.status !== 'CANCELLED'}
     <section class="mt-8" aria-labelledby="manage">
       <h2 id="manage" class="mb-3">Administrar</h2>
+      {#if !data.recipient && Number(data.pricePerPerson) > 0}
+        <p class="mb-3">
+          Falta la cuenta que recibe los pagos: sin ella, nadie sabe a dónde yapear. Elígela en
+          Editar.
+        </p>
+      {/if}
       <div class="flex flex-wrap gap-2">
         {#if data.status === 'DRAFT'}
           <Button

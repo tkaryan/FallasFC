@@ -1,13 +1,16 @@
-import { api } from '#lib/api/client.js'
+import { api, fetchFile } from '#lib/api/client.js'
 import { expectSuccess, readResponse } from '#lib/api/response.js'
 import {
   invitationPreviewSchema,
   invitationSchema,
+  lineupSchema,
   matchSchema,
   matchSummaryListSchema,
   participantListSchema,
   type Attendance,
   type CreateMatch,
+  type Lineup,
+  type SignUp,
   type UpdateMatch,
 } from '@fallas-fc/contracts'
 import { createQuery } from '@tanstack/svelte-query'
@@ -18,6 +21,7 @@ export const matchKeys = {
   team: (teamId: string) => ['matches', 'team', teamId] as const,
   one: (matchId: string) => ['matches', matchId] as const,
   participants: (matchId: string) => ['matches', matchId, 'participants'] as const,
+  lineup: (matchId: string) => ['matches', matchId, 'lineup'] as const,
 }
 
 const one = api.matches[':matchId']
@@ -54,6 +58,38 @@ export const createParticipantsQuery = (matchId: () => string) =>
         participantListSchema,
       ),
   }))
+
+export const createLineupQuery = (matchId: () => string) =>
+  createQuery(() => ({
+    queryKey: matchKeys.lineup(matchId()),
+    queryFn: async () =>
+      readResponse(await one.lineup.$get({ param: { matchId: matchId() } }), lineupSchema),
+  }))
+
+export const saveLineup = async (matchId: string, { pitchSize, players }: Lineup) =>
+  expectSuccess(
+    await one.lineup.$put({
+      param: { matchId },
+      json: {
+        pitchSize,
+        spots: players.flatMap(({ participantId, spot }) =>
+          spot ? [{ participantId, ...spot }] : [],
+        ),
+      },
+    }),
+  )
+
+export type SignUpTarget = { matchId: string } | { token: string }
+
+/** The token travels in the body, like everywhere else. */
+export const signUp = async (target: SignUpTarget, values: SignUp, receipt: File) => {
+  const isInvitation = 'token' in target
+  const body = new FormData()
+  body.set('data', JSON.stringify(isInvitation ? { ...values, ...target } : values))
+  body.set('file', receipt)
+  const path = isInvitation ? '/invitations/sign-up' : `/matches/${target.matchId}/sign-up`
+  return readResponse(await fetchFile(path, { method: 'POST', body }), matchSchema)
+}
 
 export const createMatch = async (teamId: string, values: CreateMatch) =>
   readResponse(

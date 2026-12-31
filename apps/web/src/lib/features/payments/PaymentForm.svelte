@@ -1,8 +1,8 @@
 <script lang="ts">
   import { apiErrorMessage } from '#lib/api/response.js'
-  import { Form, SelectField, TextField } from '#lib/components/index.js'
+  import { Form, ReceiptInput, SelectField, TextField } from '#lib/components/index.js'
   import { createForm } from '#lib/utils/form.svelte.js'
-  import type { Debt, PaymentMethod } from '@fallas-fc/contracts'
+  import { needsReceipt, type Debt, type PaymentMethod } from '@fallas-fc/contracts'
   import { useQueryClient } from '@tanstack/svelte-query'
   import { untrack } from 'svelte'
   import { paymentFormSchema, toPaymentValues } from './forms'
@@ -23,16 +23,25 @@
   const ids = untrack(() => debts.map((debt) => debt.participantId))
   // Kept until the server answers, so that retrying does not pay twice.
   let idempotencyKey = crypto.randomUUID()
+  let receipt = $state<File | null>(null)
+  let receiptError = $state<string | null>(null)
 
   const form = createForm({
     initial: untrack(() => toPaymentValues(ids, !manual, methods[0] ?? 'CASH')),
     schema: paymentFormSchema(ids),
     onSubmit: async (values) => {
-      const send = untrack(() => (manual ? registerPayment : declarePayment))
-      await send(
-        untrack(() => matchId),
-        { ...values, idempotencyKey },
-      )
+      const id = untrack(() => matchId)
+      const payment = { ...values, idempotencyKey }
+      if (untrack(() => manual)) {
+        await registerPayment(id, payment)
+      } else {
+        const asksReceipt = needsReceipt(values.method)
+        if (asksReceipt && !receipt) {
+          receiptError = 'Adjunta la captura para continuar.'
+          return
+        }
+        await declarePayment(id, payment, asksReceipt ? receipt : null)
+      }
       idempotencyKey = crypto.randomUUID()
       await queryClient.invalidateQueries({ queryKey: paymentKeys.match(matchId) })
     },
@@ -50,7 +59,7 @@
 
 <Form
   {form}
-  submitLabel={manual ? 'Registrar como pagado' : 'Ya pagué'}
+  submitLabel={manual ? 'Registrar como pagado' : 'Enviar pago'}
   submittingLabel="Registrando…"
 >
   <fieldset>
@@ -81,4 +90,7 @@
     bind:value={form.values.operationNumber}
     error={form.errors.operationNumber}
   />
+  {#if !manual && form.values.method !== 'CASH'}
+    <ReceiptInput bind:file={receipt} error={receiptError} />
+  {/if}
 </Form>

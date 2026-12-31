@@ -1,4 +1,4 @@
-import { splitCost } from '@fallas-fc/contracts'
+import { needsReceipt, splitCost } from '@fallas-fc/contracts'
 import type {
   Attendance,
   CreateMatch,
@@ -7,6 +7,7 @@ import type {
   Match,
   MatchSummary,
   Participant,
+  PaymentMethod,
   TeamRole,
   UpdateMatch,
 } from '@fallas-fc/contracts'
@@ -34,6 +35,14 @@ export interface Viewer {
   playerId: string
 }
 
+/** The match itself, or the invitation that leads to it. */
+export type SignUpTarget = { matchId: string } | { token: string }
+
+interface People {
+  self: boolean
+  guests: string[]
+}
+
 export interface MatchService {
   create(teamId: string, viewer: Viewer, values: CreateMatch): Promise<Match>
   listForTeam(teamId: string, role: TeamRole): Promise<MatchSummary[]>
@@ -42,6 +51,17 @@ export interface MatchService {
   update(matchId: string, viewer: Viewer, changes: UpdateMatch): Promise<Match>
   participants(matchId: string, viewer: Viewer): Promise<Participant[]>
   join(matchId: string, viewer: Viewer): Promise<Match>
+  /**
+   * Signs up people whose payment comes with its receipt. Without one, `join`, `addGuest` and
+   * `acceptInvitation` refuse to give a seat that has a price.
+   */
+  signUp(
+    target: SignUpTarget,
+    viewer: Viewer,
+    people: People,
+  ): Promise<{ matchId: string; participantIds: string[]; added: string[] }>
+  /** Frees the seats of a sign-up whose payment could not be recorded. */
+  undoSignUp(matchId: string, participantIds: string[]): Promise<void>
   leave(matchId: string, viewer: Viewer): Promise<Match>
   addGuest(matchId: string, viewer: Viewer, fullName: string): Promise<Match>
   removeParticipant(matchId: string, participantId: string, viewer: Viewer): Promise<void>
@@ -104,6 +124,16 @@ export function createMatchService({
     return result.value
   }
 
+  /** Methods that prove a payment. Empty when the match is free or only takes cash. */
+  async function receiptMethodsOf(match: MatchRecord): Promise<PaymentMethod[]> {
+    if (Number(match.pricePerPerson) <= 0) return []
+    const settings = await teams.findSettings(match.teamId)
+    return settings?.paymentMethods.filter(needsReceipt) ?? []
+  }
+
+  const givesSeat = (match: MatchRecord, participants: ParticipantRecord[]) =>
+    statusForNewcomer({ match, participants }) === 'CONFIRMED'
+
   async function get(matchId: string, viewer: Viewer): Promise<Match> {
     const { match, participants, role, own, canManage } = await access(matchId, viewer)
     const recipient = match.paymentAccountId
@@ -115,7 +145,10 @@ export function createMatchService({
       endsAt: match.endsAt.toISOString(),
       confirmedCount: seatedCount(participants),
       recipient,
+      receiptMethods:
+        canManage || !givesSeat(match, participants) ? [] : await receiptMethodsOf(match),
       viewer: {
+        hasPaid: participants.some((p) => p.playerId === viewer.playerId && p.hasPaid),
         canManage,
         isMember: role !== null,
         status: own?.status ?? null,
@@ -178,7 +211,84 @@ export function createMatchService({
     return { invitation, match }
   }
 
+  /** The only way in: one transaction, whoever it is for. */
+  async function enter(
+    target: SignUpTarget,
+    viewer: Viewer,
+    { self, guests }: People,
+    hasReceipt: boolean,
+  ) {
+    const found = 'token' in target ? await findUsableInvitation(target.token) : null
+    const { match, role } = found
+      ? { match: found.match, role: await roleIn(found.match.teamId, viewer.userId) }
+      : await access('matchId' in target ? target.matchId : '', viewer)
+    if (found?.invitation.participantId) throw invalidInvitation()
+    if (!role && guests.length > 0) {
+      throw fail(403, 'FORBIDDEN', 'Solo los integrantes pueden llevar invitados.')
+    }
+    // Outsiders only get in through an invitation, as guests of whoever sent it.
+    const invitedById = role ? null : found?.invitation.createdById
+    if (invitedById === undefined) {
+      throw fail(403, 'FORBIDDEN', 'Necesitas una invitación para inscribirte.')
+    }
+    // Administrators collect the money, so they do not send receipts to themselves.
+    const isExempt = hasReceipt || role === 'OWNER' || role === 'ADMIN'
+    const asksReceipt = !isExempt && (await receiptMethodsOf(match)).length > 0
+
+    return locked(match.id, async (lockedMatch) => {
+      ensureAcceptsPlayers(lockedMatch.match)
+      const isIn = (p: ParticipantRecord) => p.playerId === viewer.playerId && isActive(p)
+      const before = new Set(lockedMatch.participants.filter(isActive).map((p) => p.id))
+
+      function takeSeat(hasPaid: boolean) {
+        const seat = seatFor(lockedMatch)
+        if (asksReceipt && !hasPaid && seat === 'CONFIRMED') {
+          throw fail(409, 'RECEIPT_REQUIRED', 'Envía la captura del pago para inscribirte.')
+        }
+        return seat
+      }
+
+      if (self && !lockedMatch.participants.some(isIn)) {
+        if (invitedById) ensureGuestRoom(lockedMatch, invitedById)
+        const previous = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
+        const seat = takeSeat(previous?.hasPaid ?? false)
+        await lockedMatch.join(viewer.playerId, invitedById, seat)
+        await lockedMatch.notify([viewer.playerId], signedUp(lockedMatch.match, seat))
+      }
+      for (const fullName of guests) {
+        ensureGuestRoom(lockedMatch, viewer.playerId)
+        const seat = takeSeat(false)
+        await lockedMatch.addGuest(fullName, viewer.playerId, seat)
+        await lockedMatch.notify([viewer.playerId], {
+          type: 'GUEST_ADDED',
+          title: seat === 'CONFIRMED' ? '⚽ Invitado inscrito' : '⏳ Invitado en lista de espera',
+          body: `${fullName} en ${lockedMatch.match.name}.`,
+        })
+      }
+      await rebalance(lockedMatch)
+
+      const added = lockedMatch.participants
+        .filter((p) => isActive(p) && !before.has(p.id))
+        .map((p) => p.id)
+      const own = self ? lockedMatch.participants.find(isIn)?.id : undefined
+      return {
+        matchId: match.id,
+        added,
+        participantIds: [...new Set([...(own ? [own] : []), ...added])],
+      }
+    })
+  }
+
   return {
+    signUp: (target, viewer, people) => enter(target, viewer, people, true),
+
+    async undoSignUp(matchId, participantIds) {
+      await locked(matchId, async (lockedMatch) => {
+        for (const id of participantIds) await lockedMatch.setStatus(id, 'CANCELLED')
+        await rebalance(lockedMatch)
+      })
+    },
+
     closeDue: () => matches.closeDue(now()),
 
     async create(teamId, viewer, values) {
@@ -296,19 +406,7 @@ export function createMatchService({
     },
 
     async join(matchId, viewer) {
-      const { role } = await access(matchId, viewer)
-      // Outsiders only get in through an invitation.
-      if (!role) throw fail(403, 'FORBIDDEN', 'Necesitas una invitación para inscribirte.')
-
-      await locked(matchId, async (lockedMatch) => {
-        ensureAcceptsPlayers(lockedMatch.match)
-        const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
-        if (own && isActive(own)) return
-        const seat = seatFor(lockedMatch)
-        await lockedMatch.join(viewer.playerId, null, seat)
-        await lockedMatch.notify([viewer.playerId], signedUp(lockedMatch.match, seat))
-        await rebalance(lockedMatch)
-      })
+      await enter({ matchId }, viewer, { self: true, guests: [] }, false)
       return get(matchId, viewer)
     },
 
@@ -339,26 +437,13 @@ export function createMatchService({
         endsAt: match.endsAt.toISOString(),
         confirmedCount: 0,
         recipient: null,
-        viewer: { canManage: false, isMember: false, status: null, guestsUsed: 0 },
+        receiptMethods: [],
+        viewer: { hasPaid: false, canManage: false, isMember: false, status: null, guestsUsed: 0 },
       }
     },
 
     async addGuest(matchId, viewer, fullName) {
-      const { role } = await access(matchId, viewer)
-      if (!role) throw fail(403, 'FORBIDDEN', 'Solo los integrantes pueden llevar invitados.')
-
-      await locked(matchId, async (lockedMatch) => {
-        ensureAcceptsPlayers(lockedMatch.match)
-        ensureGuestRoom(lockedMatch, viewer.playerId)
-        const seat = seatFor(lockedMatch)
-        await lockedMatch.addGuest(fullName, viewer.playerId, seat)
-        await lockedMatch.notify([viewer.playerId], {
-          type: 'GUEST_ADDED',
-          title: seat === 'CONFIRMED' ? '⚽ Invitado inscrito' : '⏳ Invitado en lista de espera',
-          body: `${fullName} en ${lockedMatch.match.name}.`,
-        })
-        await rebalance(lockedMatch)
-      })
+      await enter({ matchId }, viewer, { self: false, guests: [fullName] }, false)
       return get(matchId, viewer)
     },
 
@@ -444,45 +529,43 @@ export function createMatchService({
         venueName: match.venueName,
         pricePerPerson: match.pricePerPerson,
         currency: match.currency,
+        recipient: match.paymentAccountId ? await matches.recipient(match.paymentAccountId) : null,
+        receiptMethods:
+          invitation.participantId || !givesSeat(match, await matches.participants(match.id))
+            ? []
+            : await receiptMethodsOf(match),
       }
     },
 
     async acceptInvitation(token, viewer) {
       const { invitation, match } = await findUsableInvitation(token)
-      const isMember = (await roleIn(match.teamId, viewer.userId)) !== null
+      if (!invitation.participantId) {
+        await enter({ token }, viewer, { self: true, guests: [] }, false)
+        return get(match.id, viewer)
+      }
 
       await locked(match.id, async (lockedMatch) => {
-        if (!invitation.participantId) ensureAcceptsPlayers(lockedMatch.match)
-        else if (lockedMatch.match.status === 'CANCELLED' || lockedMatch.match.status === 'DRAFT')
+        const { status } = lockedMatch.match
+        if (status === 'CANCELLED' || status === 'DRAFT') throw invalidInvitation()
+        const target = lockedMatch.participants.find((p) => p.id === invitation.participantId)
+        if (target?.playerId === viewer.playerId) return
+        if (
+          !target ||
+          target.hasAccount ||
+          !isActive(target) ||
+          target.invitedById !== invitation.createdById
+        ) {
           throw invalidInvitation()
-        const own = lockedMatch.participants.find((p) => p.playerId === viewer.playerId)
-        if (invitation.participantId) {
-          const target = lockedMatch.participants.find((p) => p.id === invitation.participantId)
-          if (target?.playerId === viewer.playerId) return
-          if (
-            !target ||
-            target.hasAccount ||
-            !isActive(target) ||
-            target.invitedById !== invitation.createdById
-          )
-            throw invalidInvitation()
-          if (own || viewer.playerId === target.invitedById)
-            throw fail(
-              409,
-              'ALREADY_REGISTERED',
-              'Tu cuenta ya tiene una participación o es la del anfitrión.',
-            )
-          await lockedMatch.linkGuest(target.id, viewer.playerId)
-          return
         }
-        if (own && isActive(own)) return
-        // Members sign up on their own; anyone else counts as the inviter's guest.
-        const invitedById = isMember ? null : invitation.createdById
-        if (invitedById) ensureGuestRoom(lockedMatch, invitedById)
-        const seat = seatFor(lockedMatch)
-        await lockedMatch.join(viewer.playerId, invitedById, seat)
-        await lockedMatch.notify([viewer.playerId], signedUp(lockedMatch.match, seat))
-        await rebalance(lockedMatch)
+        const isRegistered = lockedMatch.participants.some((p) => p.playerId === viewer.playerId)
+        if (isRegistered || viewer.playerId === target.invitedById) {
+          throw fail(
+            409,
+            'ALREADY_REGISTERED',
+            'Tu cuenta ya tiene una participación o es la del anfitrión.',
+          )
+        }
+        await lockedMatch.linkGuest(target.id, viewer.playerId)
       })
       return get(match.id, viewer)
     },

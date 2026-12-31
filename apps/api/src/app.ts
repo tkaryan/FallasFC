@@ -5,13 +5,17 @@ import { secureHeaders } from 'hono/secure-headers'
 import { handleError, handleNotFound } from './middleware/error-handler'
 import { createRequireAuth, type TokenVerifier } from './modules/auth'
 import { createHealthRoutes, type HealthService } from './modules/health'
-import { createMatchRoutes, type MatchService } from './modules/matches'
+import { createMatchRoutes, type LineupService, type MatchService } from './modules/matches'
 import {
   createNotificationRoutes,
   type NotificationRepository,
   type PushSettings,
 } from './modules/notifications'
-import { createPaymentRoutes, type PaymentService } from './modules/payments'
+import {
+  createPaymentRoutes,
+  type EnrollmentService,
+  type PaymentService,
+} from './modules/payments'
 import {
   createMeRoutes,
   createPlayerRoutes,
@@ -29,7 +33,9 @@ import {
 
 export interface AppDependencies {
   cardService: CardService
+  enrollmentService: EnrollmentService
   healthService: HealthService
+  lineupService: LineupService
   matchService: MatchService
   memberService: MemberService
   notificationRepository: NotificationRepository
@@ -47,7 +53,9 @@ export interface AppDependencies {
 
 export function createApp({
   cardService,
+  enrollmentService,
   healthService,
+  lineupService,
   matchService,
   memberService,
   notificationRepository,
@@ -77,8 +85,14 @@ export function createApp({
     requireTeamRole,
     profileService,
     matchService,
+    lineupService,
   })
-  const payment = createPaymentRoutes(requireAuth, profileService, paymentService)
+  const payment = createPaymentRoutes(
+    requireAuth,
+    profileService,
+    paymentService,
+    enrollmentService,
+  )
   const teamRoutes = createTeamRoutes({
     requireAuth,
     requireTeamRole,
@@ -111,6 +125,7 @@ export function createApp({
     .route('/api/v1/me/matches', match.myMatches)
     .route('/api/v1/invitations', match.invitations)
     .route('/api/v1/matches', payment.matchPayments)
+    .route('/api/v1/invitations', payment.invitations)
     .route('/api/v1/payments', payment.payments)
     .route('/api/v1/receipts', payment.receipts)
     .route(

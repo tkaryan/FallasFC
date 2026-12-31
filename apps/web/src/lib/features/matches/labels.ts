@@ -1,4 +1,4 @@
-import type { Match, MatchStatus, ParticipantStatus } from '@fallas-fc/contracts'
+import type { Match, MatchStatus, ParticipantStatus, PaymentMethod } from '@fallas-fc/contracts'
 
 export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {
   DRAFT: 'Borrador',
@@ -15,6 +15,13 @@ export const PARTICIPANT_LABELS: Record<ParticipantStatus, string> = {
   CANCELLED: 'Cancelado',
   ATTENDED: 'Asistió',
   ABSENT: 'Faltó',
+}
+
+export const METHOD_LABELS: Record<PaymentMethod, string> = {
+  YAPE: 'Yape',
+  PLIN: 'Plin',
+  CASH: 'Efectivo',
+  TRANSFER: 'Transferencia',
 }
 
 export const money = (amount: string) => `S/ ${Number(amount).toFixed(2)}`

@@ -12,6 +12,7 @@
   import { money } from './labels'
   import { forgetInvitation, pendingInvitation, rememberInvitation } from './pending-invitation'
   import { acceptInvitation, matchKeys, previewInvitation } from './queries'
+  import SignUpForm from './SignUpForm.svelte'
 
   const queryClient = useQueryClient()
   let token = $state<string | null>(null)
@@ -31,13 +32,15 @@
     retry: false,
   }))
 
+  async function enter(match: { id: string }) {
+    forgetInvitation()
+    await queryClient.invalidateQueries({ queryKey: matchKeys.all })
+    await goto(resolve('/(app)/matches/[matchId]', { matchId: match.id }))
+  }
+
   const accept = createMutation(() => ({
     mutationFn: () => acceptInvitation(token ?? ''),
-    onSuccess: async (match) => {
-      forgetInvitation()
-      await queryClient.invalidateQueries({ queryKey: matchKeys.all })
-      await goto(resolve('/(app)/matches/[matchId]', { matchId: match.id }))
-    },
+    onSuccess: enter,
   }))
 
   const teamAccept = createMutation(() => ({
@@ -95,15 +98,20 @@
   {#if accept.error}<div class="mt-4">
       <Alert tone="danger">{apiErrorMessage(accept.error)}</Alert>
     </div>{/if}
+  {#if preview.data.receiptMethods.length > 0 && token}
+    <div class="mt-4">
+      <SignUpForm target={{ token }} match={preview.data} onsuccess={enter} />
+    </div>
+  {/if}
   <div class="mt-4 flex gap-2">
-    <Button
-      disabled={accept.isPending}
-      onclick={() => {
-        accept.mutate()
-      }}
-    >
-      {preview.data.linksGuest ? 'Vincular mi cuenta' : 'Apuntarme'}
-    </Button>
+    {#if preview.data.receiptMethods.length === 0}<Button
+        disabled={accept.isPending}
+        onclick={() => {
+          accept.mutate()
+        }}
+      >
+        {preview.data.linksGuest ? 'Vincular mi cuenta' : 'Apuntarme'}
+      </Button>{/if}
     <Button variant="secondary" onclick={dismiss}>Ahora no</Button>
   </div>
 {:else}

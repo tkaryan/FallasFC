@@ -41,6 +41,8 @@ export const matches = pgTable(
       .notNull()
       .references(() => players.id),
     paymentAccountId: uuid(),
+    /** Players per side; null until someone chooses the pitch. */
+    pitchSize: integer(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -54,6 +56,7 @@ export const matches = pgTable(
     }),
     check('matches_schedule', sql`${table.endsAt} > ${table.startsAt}`),
     check('matches_amounts', sql`${table.reservationCost} >= 0 and ${table.pricePerPerson} >= 0`),
+    check('matches_pitch_size', sql`${table.pitchSize} between 5 and 11`),
     check('matches_limits', sql`${table.maxParticipants} > 0 and ${table.guestLimit} >= 0`),
   ],
 ).enableRLS()
@@ -74,12 +77,19 @@ export const matchParticipants = pgTable(
     /** Defines the order of the waitlist. */
     joinedAt: createdAt(),
     cancelledAt: instant(),
+    /** Place on the pitch, in percentages; null on the bench. */
+    lineupX: integer(),
+    lineupY: integer(),
     updatedAt: updatedAt(),
   },
   (table) => [
     unique('match_participants_player_unique').on(table.matchId, table.playerId),
     index().on(table.matchId, table.status, table.joinedAt),
     index().on(table.playerId),
+    check(
+      'match_participants_lineup',
+      sql`(${table.lineupX} is null) = (${table.lineupY} is null) and ${table.lineupX} between 0 and 100 and ${table.lineupY} between 0 and 100`,
+    ),
     check('match_participants_inviter', sql`${table.invitedById} <> ${table.playerId}`),
   ],
 ).enableRLS()

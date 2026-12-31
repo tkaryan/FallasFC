@@ -25,7 +25,6 @@
   })
 </script>
 
-<h3 class="mt-6 mb-2 font-semibold">Llevar un invitado</h3>
 <Form {form} submitLabel="Agregar invitado" submittingLabel="Agregando…">
   <TextField
     label="Nombre del invitado"

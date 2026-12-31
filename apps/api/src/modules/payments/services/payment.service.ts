@@ -5,15 +5,20 @@ import type {
   PaymentHistory,
   PaymentStatus,
 } from '@fallas-fc/contracts'
-import { RECEIPT_MAX_BYTES, RECEIPT_MAX_PER_PAYMENT } from '@fallas-fc/contracts'
+import { needsReceipt, RECEIPT_MAX_PER_PAYMENT } from '@fallas-fc/contracts'
 import { ApiException } from '../../../shared/api-exception'
 import { SEATED, type MatchRecord, type MatchRepository } from '../../matches'
 import type { TeamRepository } from '../../teams'
-import type { Debtor, PaymentRecord, PaymentRepository } from '../repositories/payment.repository'
+import type {
+  Debtor,
+  PaymentLedger,
+  PaymentRecord,
+  PaymentRepository,
+} from '../repositories/payment.repository'
 import { storedAnalysisSchema } from '../analysis/stored-analysis'
 import type { ReceiptStorage } from '../storage/receipt-storage'
 import { fromCents, sumCents, toCents } from './money'
-import { detectImageType, sha256Of } from './receipt-file'
+import { imageTypeOf, sha256Of } from './receipt-file'
 
 export interface Viewer {
   userId: string
@@ -23,7 +28,16 @@ export interface Viewer {
 export interface PaymentService {
   board(matchId: string, viewer: Viewer): Promise<PaymentBoard>
   summary(matchId: string, viewer: Viewer): Promise<FinancialSummary>
-  declare(matchId: string, viewer: Viewer, values: CreatePayment): Promise<PaymentBoard>
+  /** Everything but cash needs its receipt. */
+  declare(
+    matchId: string,
+    viewer: Viewer,
+    values: CreatePayment,
+    receipt: Uint8Array | null,
+    options?: { allowWaitlisted?: boolean },
+  ): Promise<PaymentBoard>
+  /** Match of a payment that the viewer already sent with this key. */
+  declaredMatch(viewer: Viewer, idempotencyKey: string): Promise<string | null>
   registerManual(matchId: string, viewer: Viewer, values: CreatePayment): Promise<PaymentBoard>
   confirm(paymentId: string, viewer: Viewer): Promise<PaymentBoard>
   sendBack(paymentId: string, viewer: Viewer): Promise<PaymentBoard>
@@ -151,7 +165,61 @@ export function createPaymentService({
     }
   }
 
-  async function create(matchId: string, viewer: Viewer, values: CreatePayment, manual: boolean) {
+  /** Stored first: an orphan file is harmless, a row pointing to nothing is not. */
+  async function store(folder: string, uploadedById: string, content: Uint8Array) {
+    const mimeType = imageTypeOf(content)
+    const storagePath = `${folder}/${crypto.randomUUID()}`
+    await storage.put(storagePath, content, mimeType)
+    return {
+      uploadedById,
+      storagePath,
+      sha256: sha256Of(content),
+      mimeType,
+      sizeBytes: content.length,
+    }
+  }
+  type StoredReceipt = Awaited<ReturnType<typeof store>>
+
+  /** Attaches the image and tells whoever has to know. */
+  async function attach(
+    ledger: PaymentLedger,
+    match: MatchRecord,
+    payment: Pick<PaymentRecord, 'id' | 'status' | 'payerId' | 'payerName' | 'amount'>,
+    receipt: StoredReceipt,
+    isNew = false,
+  ) {
+    const duplicate = await ledger.isDuplicateImage(receipt.sha256, payment.id)
+    await ledger.addReceipt(
+      payment,
+      { ...receipt, paymentId: payment.id },
+      duplicate ? 'DUPLICATED_RECEIPT' : null,
+    )
+    if (isNew || payment.status !== 'REVIEW' || duplicate) {
+      const admins = await ledger.adminPlayerIds()
+      await ledger.notify(
+        admins.filter((id) => id !== receipt.uploadedById),
+        {
+          type: duplicate ? 'RECEIPT_DUPLICATED' : 'PAYMENT_TO_REVIEW',
+          title: duplicate ? '🟡 Comprobante repetido' : '🟡 Pago por revisar',
+          body: `${payment.payerName}: S/ ${payment.amount} en ${match.name}.`,
+        },
+      )
+    }
+    if (duplicate) {
+      await ledger.notify([payment.payerId], {
+        type: 'RECEIPT_DUPLICATED',
+        title: '🟡 Tu pago está en revisión',
+        body: 'La imagen ya se había usado en otro pago. Un administrador lo revisará.',
+      })
+    }
+  }
+
+  async function create(
+    matchId: string,
+    viewer: Viewer,
+    values: CreatePayment,
+    { manual = false, allowWaitlisted = false, receipt = null as Uint8Array | null },
+  ) {
     const { match, canManage } = await access(matchId, viewer)
     if (manual && !canManage) throw adminOnly()
     if (match.status === 'DRAFT' || match.status === 'CANCELLED') {
@@ -163,6 +231,11 @@ export function createPaymentService({
     if (!(await methodsOf(match)).includes(values.method)) {
       throw fail(409, 'METHOD_DISABLED', 'El equipo no acepta ese método de pago.')
     }
+    if (!manual && !receipt && needsReceipt(values.method)) {
+      throw fail(409, 'RECEIPT_REQUIRED', 'Adjunta la captura del pago.')
+    }
+    const stored =
+      receipt && (await store(`${matchId}/${values.idempotencyKey}`, viewer.playerId, receipt))
 
     await payments.locked(matchId, async (ledger) => {
       const selected = values.participantIds.map((id) => {
@@ -191,7 +264,7 @@ export function createPaymentService({
         if (!manual && !paysFor(participant, viewer.playerId)) {
           throw fail(403, 'FORBIDDEN', 'Solo puedes pagar por ti y por tus invitados.')
         }
-        if (!holdsSeat(participant)) {
+        if (!holdsSeat(participant) && !(allowWaitlisted && participant.status === 'WAITLISTED')) {
           throw fail(409, 'NO_SEAT', `${participant.name} no tiene un cupo confirmado.`)
         }
         if (coverage(ledger.payments, participant.id)) {
@@ -205,12 +278,13 @@ export function createPaymentService({
         }
       }
 
+      const amount = fromCents(toCents(match.pricePerPerson) * selected.length)
       const usesWallet = values.method === 'YAPE' || values.method === 'PLIN'
-      await ledger.create(
+      const id = await ledger.create(
         {
           payerId,
           paymentAccountId: usesWallet ? match.paymentAccountId : null,
-          amount: fromCents(toCents(match.pricePerPerson) * selected.length),
+          amount,
           currency: match.currency,
           method: values.method,
           operationNumber,
@@ -223,14 +297,16 @@ export function createPaymentService({
         },
         viewer.playerId,
       )
-      const amount = fromCents(toCents(match.pricePerPerson) * selected.length)
       if (manual) {
         if (payerId !== viewer.playerId)
           await ledger.notify([payerId], confirmedNotice(amount, match))
+      } else if (stored) {
+        const payment = { id, status: 'REVIEW' as const, payerId, payerName: first.name, amount }
+        await attach(ledger, match, payment, stored, true)
       } else {
         const admins = await ledger.adminPlayerIds()
         await ledger.notify(
-          admins.filter((id) => id !== viewer.playerId),
+          admins.filter((adminId) => adminId !== viewer.playerId),
           {
             type: 'PAYMENT_TO_REVIEW',
             title: '🟡 Pago por revisar',
@@ -329,8 +405,10 @@ export function createPaymentService({
       }
     },
 
-    declare: (matchId, viewer, values) => create(matchId, viewer, values, false),
-    registerManual: (matchId, viewer, values) => create(matchId, viewer, values, true),
+    declare: (matchId, viewer, values, receipt, options) =>
+      create(matchId, viewer, values, { ...options, receipt }),
+    declaredMatch: (viewer, key) => payments.findDeclared(viewer.playerId, key),
+    registerManual: (matchId, viewer, values) => create(matchId, viewer, values, { manual: true }),
     confirm: (paymentId, viewer) => review(paymentId, viewer, 'CONFIRMED'),
     sendBack: (paymentId, viewer) => review(paymentId, viewer, 'PENDING'),
 
@@ -339,14 +417,7 @@ export function createPaymentService({
       if (match.status === 'DRAFT' || match.status === 'CANCELLED') {
         throw fail(409, 'PAYMENTS_CLOSED', 'Este partido no recibe pagos.')
       }
-      const mimeType = detectImageType(content)
-      if (!mimeType || content.length > RECEIPT_MAX_BYTES) {
-        throw fail(409, 'INVALID_FILE', 'Sube una imagen PNG, JPG o WebP de hasta 5 MB.')
-      }
-      const sha256 = sha256Of(content)
-      // Stored first: an orphan file is harmless, a row pointing to nothing is not.
-      const storagePath = `${match.id}/${paymentId}/${crypto.randomUUID()}`
-      await storage.put(storagePath, content, mimeType)
+      const stored = await store(`${match.id}/${paymentId}`, viewer.playerId, content)
 
       await payments.locked(match.id, async (ledger) => {
         const payment = ledger.payments.find((p) => p.id === paymentId)
@@ -363,39 +434,7 @@ export function createPaymentService({
           throw fail(409, 'ALREADY_PAID', 'Ya hay otro pago registrado de estos jugadores.')
         }
 
-        const duplicate = await ledger.isDuplicateImage(sha256, paymentId)
-        const reason = duplicate ? 'DUPLICATED_RECEIPT' : null
-        await ledger.addReceipt(
-          payment,
-          {
-            paymentId,
-            uploadedById: viewer.playerId,
-            storagePath,
-            sha256,
-            mimeType,
-            sizeBytes: content.length,
-          },
-          reason,
-        )
-
-        if (payment.status !== 'REVIEW' || duplicate) {
-          const admins = await ledger.adminPlayerIds()
-          await ledger.notify(
-            admins.filter((id) => id !== viewer.playerId),
-            {
-              type: duplicate ? 'RECEIPT_DUPLICATED' : 'PAYMENT_TO_REVIEW',
-              title: duplicate ? '🟡 Comprobante repetido' : '🟡 Pago por revisar',
-              body: `${payment.payerName}: S/ ${payment.amount} en ${match.name}.`,
-            },
-          )
-        }
-        if (duplicate) {
-          await ledger.notify([payment.payerId], {
-            type: 'RECEIPT_DUPLICATED',
-            title: '🟡 Tu pago está en revisión',
-            body: 'La imagen ya se había usado en otro pago. Un administrador lo revisará.',
-          })
-        }
+        await attach(ledger, match, payment, stored)
       })
       return board(match.id, viewer)
     },

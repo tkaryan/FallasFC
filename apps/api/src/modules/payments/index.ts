@@ -11,4 +11,5 @@ export {
   type ReceiptStorage,
 } from './storage/receipt-storage'
 export { createPaymentService, type PaymentService } from './services/payment.service'
+export { createEnrollmentService, type EnrollmentService } from './services/enrollment.service'
 export { detectImageType } from './services/receipt-file'

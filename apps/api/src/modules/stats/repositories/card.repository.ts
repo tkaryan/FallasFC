@@ -2,7 +2,7 @@ import type { Avatar, PlayerSkill, RateSkill } from '@fallas-fc/contracts'
 import { schema, type Database } from '@fallas-fc/database'
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { avatarColumns } from './stats.repository'
+import { avatarColumns } from '../../players'
 
 const { players, skillRatings, teamMembers, teams } = schema
 

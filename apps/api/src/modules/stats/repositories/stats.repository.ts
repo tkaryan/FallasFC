@@ -2,16 +2,9 @@ import type { Avatar } from '@fallas-fc/contracts'
 import { schema, type Database } from '@fallas-fc/database'
 import { and, desc, eq, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm'
 import { SEATED } from '../../matches'
+import { avatarColumns } from '../../players'
 
 const { matches, matchParticipants, matchStats, mvpVotes, players, teams } = schema
-
-export const avatarColumns = {
-  skinTone: players.skinTone,
-  hairStyle: players.hairStyle,
-  hairColor: players.hairColor,
-  jerseyNumber: players.jerseyNumber,
-  preferredPosition: players.preferredPosition,
-}
 
 /** One seated player of one match that already started. */
 export interface Appearance {

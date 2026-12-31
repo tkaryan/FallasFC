@@ -35,6 +35,8 @@ export interface ParticipantRecord {
   hasAccount: boolean
   status: ParticipantStatus
   joinedAt: Date
+  /** Covered by a payment that nobody rejected. */
+  hasPaid: boolean
 }
 
 export type MatchValues = Omit<MatchRecord, 'id' | 'teamId' | 'teamName' | 'currency'>
@@ -142,6 +144,12 @@ export function createMatchRepository(database: Database): MatchRepository {
         userId: players.userId,
         status: matchParticipants.status,
         joinedAt: matchParticipants.joinedAt,
+        hasPaid: sql<boolean>`exists (
+          select 1 from payment_allocations as share
+          join payments as payment on payment.id = share.payment_id
+          where share.participant_id = ${matchParticipants.id}
+            and payment.status in ('REVIEW', 'CONFIRMED')
+        )`,
       })
       .from(matchParticipants)
       .innerJoin(players, eq(players.id, matchParticipants.playerId))
@@ -261,7 +269,14 @@ export function createMatchRepository(database: Database): MatchRepository {
           invitedById: string | null,
           status: ParticipantStatus,
         ) {
-          const values = { invitedById, status, joinedAt: new Date(), cancelledAt: null }
+          const values = {
+            invitedById,
+            status,
+            joinedAt: new Date(),
+            cancelledAt: null,
+            lineupX: null,
+            lineupY: null,
+          }
           await tx
             .insert(matchParticipants)
             .values({ matchId, playerId, ...values })

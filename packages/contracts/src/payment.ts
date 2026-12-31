@@ -1,12 +1,18 @@
 import { z } from 'zod'
+import { fullNameSchema } from './profile'
 import { receiptReadingSchema } from './receipt'
+import { MAX_GUEST_LIMIT } from './team'
 import {
   paymentMethodSchema,
   paymentReviewReasonSchema,
   paymentStatusSchema,
   participantStatusSchema,
   verificationMethodSchema,
+  type PaymentMethod,
 } from './enums'
+
+/** Everything but cash leaves a receipt, so it has to be sent. */
+export const needsReceipt = (method: PaymentMethod) => method !== 'CASH'
 
 /** The amount is never sent: the backend calculates it. */
 export const createPaymentSchema = z.object({
@@ -26,6 +32,18 @@ export const createPaymentSchema = z.object({
   idempotencyKey: z.uuid(),
 })
 export type CreatePayment = z.infer<typeof createPaymentSchema>
+
+/** Sign-up paid with a single receipt, sent as `data` next to the image in `file`. */
+export const signUpSchema = createPaymentSchema
+  .omit({ participantIds: true })
+  .extend({
+    method: paymentMethodSchema.exclude(['CASH']),
+    /** False when only bringing guests. */
+    self: z.boolean(),
+    guests: z.array(fullNameSchema).max(MAX_GUEST_LIMIT),
+  })
+  .refine(({ self, guests }) => self || guests.length > 0)
+export type SignUp = z.infer<typeof signUpSchema>
 
 export const debtSchema = z.object({
   participantId: z.uuid(),

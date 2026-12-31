@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { matchFormSchema, suggestedPrice, toMatchValues } from './forms'
+import {
+  matchFormSchema,
+  suggestedPrice,
+  toMatchValues,
+  signUpFormSchema,
+  toSignUpValues,
+} from './forms'
 
 const filled = {
   ...toMatchValues(),
@@ -34,5 +40,16 @@ describe('match form', () => {
 
   test.each(['', '-1', '1.234', 'gratis'])('rejects %p as price', (pricePerPerson) => {
     expect(matchFormSchema.safeParse({ ...filled, pricePerPerson }).success).toBe(false)
+  })
+})
+
+describe('sign-up form', () => {
+  test('sends only the guests on screen and points at the one without a name', () => {
+    let count = 1
+    const schema = signUpFormSchema(() => count)
+    const values = { ...toSignUpValues(2, 'YAPE'), guest0: ' Ana Paz ' }
+    expect(schema.parse(values)).toEqual({ method: 'YAPE', guests: ['Ana Paz'] })
+    count = 2
+    expect(schema.safeParse(values).error?.issues[0]?.path).toEqual(['guest1'])
   })
 })

@@ -53,6 +53,10 @@ function setup(overrides: Partial<MatchRecord> = {}) {
     participants: () => Promise.resolve(participants),
     list: () => Promise.resolve(records.map((r) => ({ ...r }))),
     find: (id) => Promise.resolve(records.find((r) => r.id === id) ?? null),
+    findDeclared: (payerId, key) =>
+      Promise.resolve(
+        records.find((r) => r.payerId === payerId && r.idempotencyKey === key)?.matchId ?? null,
+      ),
     history: () => Promise.resolve([]),
     findReceipt: (id) =>
       Promise.resolve({
@@ -92,9 +96,10 @@ function setup(overrides: Partial<MatchRecord> = {}) {
             ),
           ),
         create: ({ allocations, confirmedById, ...values }) => {
+          const id = `pay-${records.length + 1}`
           records.push({
             ...values,
-            id: `pay-${records.length + 1}`,
+            id,
             matchId,
             payerName: values.payerId,
             status: confirmedById ? 'CONFIRMED' : 'REVIEW',
@@ -105,7 +110,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
             receiptIds: [],
             analysis: null,
           })
-          return Promise.resolve()
+          return Promise.resolve(id)
         },
         setStatus: (payment, status) => {
           const found = records.find((r) => r.id === payment.id)
@@ -149,6 +154,10 @@ const payment = (names: string[], extra: Partial<CreatePayment> = {}): CreatePay
   ...extra,
 })
 
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+/** A different image each time. */
+const image = () => new Uint8Array([...PNG, ...crypto.getRandomValues(new Uint8Array(16))])
+
 const codeOf = (promise: Promise<unknown>) =>
   promise.then(
     () => 'OK',
@@ -174,16 +183,32 @@ describe('debts', () => {
 describe('declaring a payment', () => {
   test('calculates the group amount without losing cents and waits for review', async () => {
     const { service } = setup()
-    const board = await service.declare('match', ana, payment(['ana', 'guest']))
+    const board = await service.declare('match', ana, payment(['ana', 'guest']), image())
     expect(board.payments).toMatchObject([{ amount: '16.20', status: 'REVIEW' }])
     expect(board.debts.every((d) => d.status === 'REVIEW' && !d.canPay)).toBe(true)
+  })
+
+  test('needs the receipt, except in cash', async () => {
+    const { service, records, notices } = setup()
+    expect(await codeOf(service.declare('match', ana, payment(['ana']), null))).toBe(
+      'RECEIPT_REQUIRED',
+    )
+    const text = new TextEncoder().encode('not an image')
+    expect(await codeOf(service.declare('match', ana, payment(['ana']), text))).toBe('INVALID_FILE')
+    expect(records).toHaveLength(0)
+
+    const board = await service.declare('match', ana, payment(['ana']), image())
+    expect(board.payments[0]?.receiptIds).toHaveLength(1)
+    expect(notices).toEqual([['admin', 'PAYMENT_TO_REVIEW']])
+    const cash = payment(['beto'], { method: 'CASH' })
+    expect(await codeOf(service.declare('match', beto, cash, null))).toBe('OK')
   })
 
   test('a retry does not register it twice', async () => {
     const { service, records } = setup()
     const values = payment(['ana'])
-    await service.declare('match', ana, values)
-    await service.declare('match', ana, values)
+    await service.declare('match', ana, values, image())
+    await service.declare('match', ana, values, image())
     expect(records).toHaveLength(1)
   })
 
@@ -193,21 +218,23 @@ describe('declaring a payment', () => {
     ['an unknown participant', ['nobody'], 'PARTICIPANT_NOT_FOUND'],
   ])('rejects paying for %s', async (_, names, code) => {
     const { service, records } = setup()
-    expect(await codeOf(service.declare('match', ana, payment(names)))).toBe(code)
+    expect(await codeOf(service.declare('match', ana, payment(names), image()))).toBe(code)
     expect(records).toHaveLength(0)
   })
 
   test('rejects a second payment, a disabled method and a free match', async () => {
     const { service } = setup()
-    await service.declare('match', ana, payment(['ana']))
-    expect(await codeOf(service.declare('match', ana, payment(['ana', 'guest'])))).toBe(
+    await service.declare('match', ana, payment(['ana']), image())
+    expect(await codeOf(service.declare('match', ana, payment(['ana', 'guest']), image()))).toBe(
       'ALREADY_PAID',
     )
     expect(
-      await codeOf(service.declare('match', beto, payment(['beto'], { method: 'PLIN' }))),
+      await codeOf(service.declare('match', beto, payment(['beto'], { method: 'PLIN' }), image())),
     ).toBe('METHOD_DISABLED')
     const free = setup({ pricePerPerson: '0.00' }).service
-    expect(await codeOf(free.declare('match', ana, payment(['ana'])))).toBe('NOTHING_TO_PAY')
+    expect(await codeOf(free.declare('match', ana, payment(['ana']), image()))).toBe(
+      'NOTHING_TO_PAY',
+    )
   })
 })
 
@@ -215,8 +242,8 @@ describe('administration', () => {
   test('confirms, keeps operation numbers unique and can send a payment back', async () => {
     const { service } = setup()
     const operationNumber = '123456'
-    await service.declare('match', ana, payment(['ana'], { operationNumber }))
-    await service.declare('match', beto, payment(['beto'], { operationNumber }))
+    await service.declare('match', ana, payment(['ana'], { operationNumber }), image())
+    await service.declare('match', beto, payment(['beto'], { operationNumber }), image())
     expect(await codeOf(service.confirm('pay-1', ana))).toBe('FORBIDDEN')
 
     await service.confirm('pay-1', admin)
@@ -238,7 +265,7 @@ describe('administration', () => {
   test('summarizes the money of the match', async () => {
     const { service } = setup()
     await service.registerManual('match', admin, payment(['ana', 'guest'], { method: 'CASH' }))
-    await service.declare('match', beto, payment(['beto']))
+    await service.declare('match', beto, payment(['beto']), image())
     expect(await service.summary('match', admin)).toMatchObject({
       expected: '24.30',
       confirmed: '16.20',
@@ -251,42 +278,45 @@ describe('administration', () => {
 })
 
 describe('receipts', () => {
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+  const png = image()
 
   test('stores the image and flags one already used in another payment', async () => {
     const { service, files, notices } = setup()
-    await service.declare('match', ana, payment(['ana']))
-    await service.declare('match', beto, payment(['beto']))
+    await service.declare('match', ana, payment(['ana']), image())
+    await service.declare('match', beto, payment(['beto']), image())
 
     const first = await service.uploadReceipt('pay-1', ana, png)
-    expect(first.payments[0]).toMatchObject({ reviewReason: null, receiptIds: ['receipt-pay-1'] })
+    expect(first.payments[0]).toMatchObject({
+      reviewReason: null,
+      receiptIds: ['receipt-pay-1', 'receipt-pay-1'],
+    })
 
     const second = await service.uploadReceipt('pay-2', beto, png)
     expect(second.payments[0]).toMatchObject({ reviewReason: 'DUPLICATED_RECEIPT' })
-    expect(files.size).toBe(2)
+    expect(files.size).toBe(4)
     expect(notices).toContainEqual(['admin', 'RECEIPT_DUPLICATED'])
     expect(notices).toContainEqual(['beto', 'RECEIPT_DUPLICATED'])
   })
 
   test('only accepts images, from the payer or an administrator', async () => {
     const { service, files } = setup()
-    await service.declare('match', ana, payment(['ana']))
+    await service.declare('match', ana, payment(['ana']), image())
     const text = new TextEncoder().encode('<svg onload=alert(1)>')
     expect(await codeOf(service.uploadReceipt('pay-1', ana, text))).toBe('INVALID_FILE')
     expect(await codeOf(service.uploadReceipt('pay-1', beto, png))).toBe('PAYMENT_NOT_FOUND')
-    expect(files.size).toBe(0)
+    expect(files.size).toBe(1)
   })
 
   test('nobody else can see a receipt', async () => {
     const { service } = setup()
-    await service.declare('match', ana, payment(['ana']))
+    await service.declare('match', ana, payment(['ana']), image())
     expect(await codeOf(service.receipt('receipt-pay-1', beto))).toBe('PAYMENT_NOT_FOUND')
     expect(await codeOf(service.receipt('receipt-pay-1', admin))).toBe('OK')
   })
 
   test('a new image revives a rejected payment and tells the payer the outcome', async () => {
     const { service, notices } = setup()
-    await service.declare('match', ana, payment(['ana']))
+    await service.declare('match', ana, payment(['ana']), image())
     await service.sendBack('pay-1', admin)
     expect(notices).toContainEqual(['ana', 'PAYMENT_REJECTED'])
     const board = await service.uploadReceipt('pay-1', ana, png)

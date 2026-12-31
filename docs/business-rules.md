@@ -46,7 +46,11 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - El precio por persona es el costo de la cancha entre los cupos, redondeado hacia arriba a S/ 0.10, salvo que se escriba otro.
 - Nunca se supera el máximo de participantes, tampoco con inscripciones simultáneas.
 - Participación: `CONFIRMED`, `WAITLISTED`, `CANCELLED`, `ATTENDED`, `ABSENT`.
-- La inscripción es independiente del pago: se puede reservar cupo sin haber pagado.
+- Para ocupar un cupo con precio hay que enviar la captura del pago (Yape, Plin o transferencia). Se inscribe y se paga en un solo envío, para uno mismo, para sus invitados o para todos juntos. La captura deja el pago en Revisión: no hace falta que esté confirmado.
+- No se pide captura en partidos sin costo, si el equipo solo acepta efectivo, a los administradores, al entrar a la lista de espera ni a quien ya pagó y vuelve.
+- Quien pasa de la lista de espera a confirmado conserva el cupo y recibe el aviso de enviar su captura.
+- Si los cupos se acaban mientras alguien paga, entra a la lista de espera y su pago queda registrado.
+- Quien paga en efectivo lo inscribe un administrador como invitado, que luego registra el pago y puede enviarle el enlace para vincular su cuenta.
 
 - El propietario y los administradores crean los partidos. Nacen en borrador y solo ellos los ven hasta publicarlos.
 - Abierto y Completo cambian solos según los cupos. Cuando se libera uno, entra el más antiguo de la lista de espera.
@@ -56,6 +60,14 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Los integrantes invitan con un enlace que vence al empezar el partido. Quien no es del equipo entra como invitado de quien lo compartió y cuenta para su límite.
 - Quien no es del equipo solo ve los partidos en los que está inscrito.
 - Desde la hora de inicio, un administrador marca quién asistió (`ATTENDED`) y quién faltó (`ABSENT`), y puede borrar la marca. No cambia cupos ni deudas. No aplica a la lista de espera ni a partidos en borrador o cancelados.
+
+## Formación
+
+- Cada partido tiene un tipo de cancha, de 5 contra 5 a 11 contra 11. Mientras nadie lo elija, se usa el que corresponde a los cupos.
+- Solo los administradores ubican a los jugadores; todos los que ven el partido ven la formación. No se cambia en un partido cancelado.
+- Solo se ubica a quien tiene cupo. Cada mitad de la cancha es un equipo y no admite más jugadores que el tipo de cancha; el resto queda en la banca.
+- Quien sale del partido sale de la formación, y si vuelve empieza en la banca.
+- El sorteo reparte al azar, con los arqueros en equipos distintos y cada quien cerca de su posición preferida.
 
 ## Goles, asistencias y MVP
 
@@ -90,7 +102,7 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Deben los jugadores con cupo confirmado; la lista de espera no paga.
 - Cada quien paga por sí mismo y por los invitados que trajo. Un administrador puede registrar el pago de cualquiera.
 - Un pago declarado queda en Revisión hasta que un administrador lo confirma. Puede rechazarlo, y también anular uno confirmado: en ambos casos vuelve a Pendiente y queda en el historial.
-- Solo se aceptan los métodos que el equipo habilitó.
+- Solo se aceptan los métodos que el equipo habilitó. Todo pago que declara un jugador lleva su captura, salvo en efectivo.
 - Quien sale sin haber pagado deja de deber. Un pago ya hecho se conserva y los reembolsos se resuelven fuera de la aplicación.
 - El saldo de un partido es lo confirmado menos el costo de la cancha.
 

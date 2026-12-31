@@ -30,7 +30,10 @@ export const seatedCount = (participants: ParticipantRecord[]) =>
   participants.filter((participant) => SEATED.includes(participant.status)).length
 
 /** Status for someone signing up now, or `null` when there is no room at all. */
-export function statusForNewcomer({ match, participants }: LockedMatch) {
+export function statusForNewcomer({
+  match,
+  participants,
+}: Pick<LockedMatch, 'match' | 'participants'>) {
   if (seatedCount(participants) < match.maxParticipants) return 'CONFIRMED'
   return match.waitlistEnabled ? 'WAITLISTED' : null
 }
@@ -52,7 +55,11 @@ export async function rebalance(locked: LockedMatch) {
     await locked.notify(recipient ? [recipient] : [], {
       type: 'SEAT_AVAILABLE',
       title: '🎉 Hay un cupo',
-      body: `${participant.name} pasó de la lista de espera a confirmado en ${match.name}.`,
+      body: `${participant.name} pasó de la lista de espera a confirmado en ${match.name}.${
+        Number(match.pricePerPerson) > 0 && !participant.hasPaid
+          ? ' Envía la captura del pago.'
+          : ''
+      }`,
     })
   }
 

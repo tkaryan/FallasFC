@@ -50,8 +50,19 @@ export const createHistoryQuery = (matchId: () => string, paymentId: () => strin
       ),
   }))
 
-export const declarePayment = async (matchId: string, values: CreatePayment) =>
-  readResponse(await match.payments.$post({ param: { matchId }, json: values }), paymentBoardSchema)
+export const declarePayment = async (
+  matchId: string,
+  values: CreatePayment,
+  receipt: File | null,
+) => {
+  const body = new FormData()
+  body.set('data', JSON.stringify(values))
+  if (receipt) body.set('file', receipt)
+  return readResponse(
+    await fetchFile(`/matches/${matchId}/payments`, { method: 'POST', body }),
+    paymentBoardSchema,
+  )
+}
 
 export const registerPayment = async (matchId: string, values: CreatePayment) =>
   readResponse(

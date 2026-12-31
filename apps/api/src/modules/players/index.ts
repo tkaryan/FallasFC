@@ -1,3 +1,4 @@
+export { avatarColumns } from './repositories/avatar-columns'
 export { createProfileRepository, type ProfileRepository } from './repositories/profile.repository'
 export { createMeRoutes } from './routes/me.routes'
 export { createProfileService, type ProfileService } from './services/profile.service'

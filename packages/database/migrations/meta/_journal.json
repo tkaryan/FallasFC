@@ -29,6 +29,13 @@
       "when": 1798669119577,
       "tag": "0003_amazing_shadow_king",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798691199299,
+      "tag": "0004_goofy_mongu",
+      "breakpoints": true
     }
   ]
 }

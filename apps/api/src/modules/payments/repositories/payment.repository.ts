@@ -77,7 +77,8 @@ export interface PaymentLedger {
   participants: Debtor[]
   payments: PaymentRecord[]
   isOperationConfirmed(method: PaymentMethod, operationNumber: string): Promise<boolean>
-  create(payment: NewPayment, actorId: string): Promise<void>
+  /** Returns the id of the new payment. */
+  create(payment: NewPayment, actorId: string): Promise<string>
   /** Confirms, or sends back to pending, and records who did it. */
   setStatus(
     payment: PaymentRecord,
@@ -91,7 +92,7 @@ export interface PaymentLedger {
   isDuplicateImage(sha256: string, paymentId: string): Promise<boolean>
   /** Attaches the image and leaves the payment waiting for review. */
   addReceipt(
-    payment: PaymentRecord,
+    payment: Pick<PaymentRecord, 'id' | 'status'>,
     receipt: NewReceipt,
     reviewReason: PaymentReviewReason | null,
   ): Promise<void>
@@ -103,6 +104,8 @@ export interface PaymentRepository {
   participants(matchId: string): Promise<Debtor[]>
   list(matchId: string): Promise<PaymentRecord[]>
   find(paymentId: string): Promise<{ matchId: string; payerId: string } | null>
+  /** Match of the payment that this player already sent with this key. */
+  findDeclared(payerId: string, idempotencyKey: string): Promise<string | null>
   history(paymentId: string): Promise<PaymentHistory>
   findReceipt(
     receiptId: string,
@@ -207,6 +210,14 @@ export function createPaymentRepository(database: Database): PaymentRepository {
       return payment ?? null
     },
 
+    async findDeclared(payerId, idempotencyKey) {
+      const [payment] = await database
+        .select({ matchId: payments.matchId })
+        .from(payments)
+        .where(and(eq(payments.payerId, payerId), eq(payments.idempotencyKey, idempotencyKey)))
+      return payment?.matchId ?? null
+    },
+
     async findReceipt(receiptId) {
       const [receipt] = await database
         .select({
@@ -280,6 +291,7 @@ export function createPaymentRepository(database: Database): PaymentRepository {
             await tx
               .insert(paymentHistory)
               .values({ paymentId: payment.id, actorId, newStatus: status })
+            return payment.id
           },
 
           async isDuplicateImage(sha256, paymentId) {

@@ -1,4 +1,4 @@
-import type { MatchStatus, TeamRole } from '@fallas-fc/contracts'
+import type { MatchStatus, PaymentMethod, TeamRole } from '@fallas-fc/contracts'
 import { describe, expect, test } from 'bun:test'
 import type {
   LockedMatch,
@@ -22,7 +22,7 @@ const roles: Record<string, TeamRole> = {
   'user-carla': 'MEMBER',
 }
 
-function setup(overrides: Partial<MatchRecord> = {}) {
+function setup(overrides: Partial<MatchRecord> = {}, paymentMethods: PaymentMethod[] = ['CASH']) {
   const match: MatchRecord = {
     id: 'match',
     teamId: 'team',
@@ -69,6 +69,7 @@ function setup(overrides: Partial<MatchRecord> = {}) {
         hasAccount: !playerId.startsWith('guest:'),
         status,
         joinedAt: NOW,
+        hasPaid: previous?.hasPaid ?? false,
       })
       return Promise.resolve()
     },
@@ -139,7 +140,8 @@ function setup(overrides: Partial<MatchRecord> = {}) {
             : null,
         )
       },
-      findSettings: () => Promise.resolve(null),
+      findSettings: () =>
+        Promise.resolve({ defaultGuestLimit: 1, paymentMethods, paymentValidationMode: 'MANUAL' }),
     },
     paymentAccounts: { listActive: () => Promise.resolve([]) },
     now: () => NOW,
@@ -244,6 +246,61 @@ describe('guests', () => {
   test('rejects an unknown invitation', async () => {
     const { service } = setup()
     expect(await codeOf(service.acceptInvitation('nope', outsider))).toBe('INVITATION_INVALID')
+  })
+})
+
+describe('receipts', () => {
+  const wallets: PaymentMethod[] = ['YAPE', 'CASH']
+  const alone = { self: true, guests: [] }
+
+  test('a seat with a price needs one, whichever way in', async () => {
+    const { service, participants } = setup({ maxParticipants: 5 }, wallets)
+    expect((await service.get('match', ana)).receiptMethods).toEqual(['YAPE'])
+    expect(await codeOf(service.join('match', ana))).toBe('RECEIPT_REQUIRED')
+    expect(await codeOf(service.addGuest('match', ana, 'Uno'))).toBe('RECEIPT_REQUIRED')
+    const { token } = await service.invite('match', ana)
+    expect((await service.previewInvitation(token)).receiptMethods).toEqual(['YAPE'])
+    expect(await codeOf(service.acceptInvitation(token, outsider))).toBe('RECEIPT_REQUIRED')
+    expect(participants).toHaveLength(0)
+  })
+
+  test('administrators, free matches and the waitlist do not need one', async () => {
+    const { service, statuses } = setup({ maxParticipants: 1 }, wallets)
+    expect((await service.get('match', admin)).receiptMethods).toEqual([])
+    await service.join('match', admin)
+    expect((await service.get('match', ana)).receiptMethods).toEqual([])
+    await service.join('match', ana)
+    expect(statuses()).toEqual({ admin: 'CONFIRMED', ana: 'WAITLISTED' })
+    const free = setup({ pricePerPerson: '0.00' }, wallets).service
+    expect(await codeOf(free.join('match', ana))).toBe('OK')
+  })
+
+  test('whoever already paid comes back without another one', async () => {
+    const { service, participants } = setup({}, wallets)
+    await service.signUp({ matchId: 'match' }, ana, alone)
+    const own = participants[0]
+    if (own) own.hasPaid = true
+    await service.leave('match', ana)
+    expect((await service.get('match', ana)).viewer.hasPaid).toBe(true)
+    expect(await codeOf(service.join('match', ana))).toBe('OK')
+  })
+
+  test('signs up a group at once, all or nobody, and can be undone', async () => {
+    const { service, statuses } = setup({ maxParticipants: 5 }, wallets)
+    const group = await service.signUp({ matchId: 'match' }, ana, { self: true, guests: ['Uno'] })
+    expect(group.participantIds).toHaveLength(2)
+    expect(statuses()).toEqual({ ana: 'CONFIRMED', 'guest:Uno': 'CONFIRMED' })
+    await service.undoSignUp('match', group.added)
+    expect(statuses()).toEqual({ ana: 'CANCELLED', 'guest:Uno': 'CANCELLED' })
+  })
+
+  test('outsiders still need an invitation and bring nobody', async () => {
+    const { service } = setup({ maxParticipants: 5 }, wallets)
+    const { token } = await service.invite('match', ana)
+    expect(await codeOf(service.signUp({ token }, outsider, { self: true, guests: ['Uno'] }))).toBe(
+      'FORBIDDEN',
+    )
+    expect(await codeOf(service.signUp({ token }, outsider, alone))).toBe('OK')
   })
 })
 
