@@ -90,6 +90,8 @@ export function createTestApp(overrides: Partial<AppDependencies> = {}) {
       unreadCount: notUsed,
       markRead: notUsed,
       markAllRead: notUsed,
+      remove: notUsed,
+      removeRead: notUsed,
     },
     memberService: { list: notUsed, add: notUsed, setRole: notUsed, remove: notUsed },
     paymentAccountRepository: { listActive: notUsed, create: notUsed, deactivate: notUsed },

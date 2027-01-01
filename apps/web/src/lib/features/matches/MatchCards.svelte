@@ -4,10 +4,11 @@
   import type { MatchSummary } from '@fallas-fc/contracts'
   import { MATCH_STATUS_LABELS, money } from './labels'
 
-  const { matches }: { matches: MatchSummary[] } = $props()
+  /** `wide` when the list has the whole page. */
+  const { matches, wide = false }: { matches: MatchSummary[]; wide?: boolean } = $props()
 </script>
 
-<ul class="space-y-2">
+<ul class={['grid gap-2', wide && 'lg:grid-cols-2']}>
   {#each matches as match (match.id)}
     {@const { day, month } = formatDay(match.startsAt)}
     <li>

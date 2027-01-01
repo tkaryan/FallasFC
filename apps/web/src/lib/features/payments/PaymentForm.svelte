@@ -16,9 +16,10 @@
     methods: PaymentMethod[]
     /** An administrator registering money already received. */
     manual?: boolean
+    onsuccess?: () => void
   }
 
-  const { matchId, debts, methods, manual = false }: Props = $props()
+  const { matchId, debts, methods, manual = false, onsuccess }: Props = $props()
   const queryClient = useQueryClient()
   const ids = untrack(() => debts.map((debt) => debt.participantId))
   // Kept until the server answers, so that retrying does not pay twice.
@@ -43,6 +44,7 @@
         await declarePayment(id, payment, asksReceipt ? receipt : null)
       }
       idempotencyKey = crypto.randomUUID()
+      onsuccess?.()
       await queryClient.invalidateQueries({ queryKey: paymentKeys.match(matchId) })
     },
     errorMessage: apiErrorMessage,

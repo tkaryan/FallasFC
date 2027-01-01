@@ -28,9 +28,10 @@ export const createUnreadQuery = (enabled: () => boolean) =>
     enabled: enabled(),
   }))
 
-export const markRead = async (notificationId: string) =>
-  expectSuccess(
-    await api.notifications[':notificationId'].read.$patch({ param: { notificationId } }),
-  )
-
 export const markAllRead = async () => expectSuccess(await api.notifications['read-all'].$patch())
+
+export const removeNotification = async (notificationId: string) =>
+  expectSuccess(await api.notifications[':notificationId'].$delete({ param: { notificationId } }))
+
+/** Leaves the ones that are still unread. */
+export const removeReadNotifications = async () => expectSuccess(await api.notifications.$delete())

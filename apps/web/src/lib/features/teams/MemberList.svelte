@@ -2,7 +2,15 @@
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
   import { apiErrorMessage } from '#lib/api/response.js'
-  import { Alert, Button, ConfirmButton, QueryState } from '#lib/components/index.js'
+  import {
+    ActionMenu,
+    Alert,
+    Button,
+    ConfirmButton,
+    CopyLink,
+    Modal,
+    QueryState,
+  } from '#lib/components/index.js'
   import type { Team, TeamMember } from '@fallas-fc/contracts'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { createProfileQuery } from '../profile/index.js'
@@ -65,60 +73,97 @@
     mutationFn: async () =>
       location.origin + resolve('/invite') + '#team:' + (await inviteToTeam(team.id)).token,
   }))
-  const failure = $derived(
-    transfer.error ?? deletion.error ?? invitation.error ?? change.error ?? remove.error,
-  )
+  const failure = $derived(transfer.error ?? deletion.error ?? change.error ?? remove.error)
+  const canPromote = (member: TeamMember) => team.role === 'OWNER' && member.role !== 'OWNER'
+  let openModal = $state<'add' | 'link' | null>(null)
 </script>
 
-<section class="mt-8" aria-labelledby="members">
-  <h2 id="members" class="mb-3">Integrantes</h2>
-  {#if failure}<Alert tone="danger">{apiErrorMessage(failure)}</Alert>{/if}
+<section class="mt-4" aria-labelledby="members">
+  <div class="mb-3 flex flex-wrap items-center gap-2">
+    <h2 id="members" class="mr-auto">Integrantes</h2>
+    {#if team.role !== 'MEMBER'}
+      <Button
+        size="sm"
+        onclick={() => {
+          openModal = 'add'
+        }}
+      >
+        + Integrante
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label="Enlace para un integrante"
+        onclick={() => {
+          openModal = 'link'
+          invitation.mutate()
+        }}
+      >
+        Enlace
+      </Button>
+    {/if}
+  </div>
+  {#if failure}<div class="mb-2"><Alert tone="danger">{apiErrorMessage(failure)}</Alert></div>{/if}
 
   {#if members.data}
-    <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
+    <ul class="grid gap-2 lg:grid-cols-2">
       {#each members.data as member (member.id)}
-        <li class="p-3">
-          <a
-            class="inline-flex min-h-11 items-center font-medium underline decoration-line underline-offset-4"
-            href={resolve('/(app)/players/[playerId]', { playerId: member.playerId })}
-          >
-            {member.nickname ?? member.fullName}
-          </a>
-          <p class="text-sm text-muted">
-            {ROLE_LABELS[member.role]}{member.email ? ` · ${member.email}` : ''}
-          </p>
-          <div class="mt-2 flex flex-wrap gap-2 empty:hidden">
-            {#if team.role === 'OWNER' && member.role !== 'OWNER'}
-              <ConfirmButton
-                label="Transferir propiedad"
-                describe={'Transferir la propiedad a ' + member.fullName}
-                disabled={transfer.isPending}
-                onconfirm={() => {
-                  transfer.mutate(member.id)
-                }}
-              />
-              <Button
-                variant="secondary"
-                disabled={change.isPending}
-                onclick={() => {
-                  const role = member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN'
-                  change.mutate({ id: member.id, role })
-                }}
-              >
-                {member.role === 'ADMIN' ? 'Quitar administrador' : 'Hacer administrador'}
-              </Button>
-            {/if}
-            {#if canRemove(member)}
-              <ConfirmButton
-                label={isSelf(member) ? 'Salir del equipo' : 'Quitar'}
-                describe={isSelf(member) ? 'Salir del equipo' : `Quitar a ${member.fullName}`}
-                disabled={remove.isPending}
-                onconfirm={() => {
-                  remove.mutate(member)
-                }}
-              />
-            {/if}
-          </div>
+        <li
+          class="flex min-h-12 items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1"
+        >
+          <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 leading-tight">
+            <a
+              class="py-1 font-medium wrap-anywhere underline decoration-line underline-offset-4"
+              href={resolve('/(app)/players/[playerId]', { playerId: member.playerId })}
+            >
+              {member.nickname ?? member.fullName}
+            </a>
+            <span class="text-sm wrap-anywhere text-muted">
+              {ROLE_LABELS[member.role]}{member.email ? ` · ${member.email}` : ''}
+            </span>
+          </span>
+          {#if canRemove(member) || canPromote(member)}
+            <ActionMenu label="Opciones de {member.fullName}">
+              {#snippet children(close: () => void)}
+                {#if canPromote(member)}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={change.isPending}
+                    onclick={() => {
+                      close()
+                      const role = member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN'
+                      change.mutate({ id: member.id, role })
+                    }}
+                  >
+                    {member.role === 'ADMIN' ? 'Quitar administrador' : 'Hacer administrador'}
+                  </Button>
+                  <ConfirmButton
+                    label="Transferir propiedad"
+                    describe={'Transferir la propiedad a ' + member.fullName}
+                    size="sm"
+                    disabled={transfer.isPending}
+                    onconfirm={() => {
+                      close()
+                      transfer.mutate(member.id)
+                    }}
+                  />
+                {/if}
+                {#if canRemove(member)}
+                  <ConfirmButton
+                    label={isSelf(member) ? 'Salir del equipo' : 'Quitar'}
+                    describe={isSelf(member) ? 'Salir del equipo' : `Quitar a ${member.fullName}`}
+                    size="sm"
+                    disabled={remove.isPending}
+                    onconfirm={() => {
+                      close()
+                      remove.mutate(member)
+                    }}
+                  />
+                {/if}
+              {/snippet}
+            </ActionMenu>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -126,32 +171,41 @@
     <QueryState query={members} />
   {/if}
 
-  {#if team.role !== 'MEMBER'}<AddMemberForm teamId={team.id} />{/if}
-  {#if team.role !== 'MEMBER'}
-    <Button
-      variant="secondary"
-      disabled={invitation.isPending}
-      onclick={() => {
-        invitation.mutate()
-      }}
-    >
-      Crear enlace para un integrante
-    </Button>
-    {#if invitation.data}<p class="mt-2 break-all">
-        Enlace de un uso, válido por siete días: {invitation.data}
-      </p>{/if}
-  {/if}
   {#if team.role === 'OWNER'}
-    <div class="mt-8 border-t border-line pt-4">
-      <p class="mb-2">Eliminar el equipo quita el acceso a todos sus integrantes y partidos.</p>
+    <div class="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-3">
       <ConfirmButton
         label="Eliminar equipo"
         describe="Eliminar equipo"
+        size="sm"
         disabled={deletion.isPending}
         onconfirm={() => {
           deletion.mutate()
         }}
       />
+      <p class="text-sm text-muted">Quita el acceso a todos sus integrantes y partidos.</p>
     </div>
   {/if}
 </section>
+
+{#if openModal}
+  <Modal
+    title={openModal === 'add' ? 'Agregar integrante' : 'Enlace para un integrante'}
+    lightDismiss={openModal === 'link'}
+    onclose={() => {
+      openModal = null
+    }}
+  >
+    {#snippet children(close: () => void)}
+      {#if openModal === 'add'}
+        <AddMemberForm teamId={team.id} onsuccess={close} />
+      {:else if invitation.data}
+        <p class="mb-3 text-muted">Sirve una sola vez y vence a los siete días.</p>
+        <CopyLink url={invitation.data} />
+      {:else if invitation.error}
+        <Alert tone="danger">{apiErrorMessage(invitation.error)}</Alert>
+      {:else}
+        <p class="text-muted" role="status">Creando el enlace…</p>
+      {/if}
+    {/snippet}
+  </Modal>
+{/if}

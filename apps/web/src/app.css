@@ -39,7 +39,7 @@
   main .turf h1 {
     color: white;
   }
-  main section > h2 {
+  main section h2 {
     @apply font-poster text-2xl font-extrabold text-pitch uppercase italic;
     font-stretch: 75%;
   }

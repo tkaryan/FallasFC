@@ -127,4 +127,5 @@ Se asignan por equipo: `OWNER`, `ADMIN` y `MEMBER`.
 - Los invitados sin cuenta no reciben avisos; el de cupo liberado llega a quien los invitó.
 - Web Push es opcional por dispositivo. Cada aviso de un usuario suscrito se anota en `notification_outbox` dentro de la misma transacción y se envía después: un fallo de envío no afecta al pago.
 - El envío se reintenta hasta 5 veces con espera creciente; un aviso de más de 24 h ya no se envía.
+- Los avisos se marcan como leídos al verlos. Cada quien puede eliminar los suyos, uno por uno o todos los leídos; la eliminación es definitiva.
 - Al cerrar sesión se anula la suscripción del navegador.

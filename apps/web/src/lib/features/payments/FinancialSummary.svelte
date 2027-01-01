@@ -8,11 +8,13 @@
 </script>
 
 {#if summary.data}
-  <dl class="grid grid-cols-2 gap-3 rounded-lg border border-line bg-surface p-3">
-    {#each [['Esperado', summary.data.expected], ['Confirmado', summary.data.confirmed], ['En revisión', summary.data.inReview], ['Pendiente', summary.data.pending], ['Costo de la cancha', summary.data.reservationCost], ['Saldo', summary.data.balance]] as [label, amount] (label)}
+  <dl
+    class="grid grid-cols-3 gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-3 py-2 lg:grid-cols-6"
+  >
+    {#each [['Esperado', summary.data.expected], ['Confirmado', summary.data.confirmed], ['En revisión', summary.data.inReview], ['Pendiente', summary.data.pending], ['Cancha', summary.data.reservationCost], ['Saldo', summary.data.balance]] as [label, amount] (label)}
       <div>
         <dt class="text-sm text-muted">{label}</dt>
-        <dd class="font-medium">{soles(amount ?? '')}</dd>
+        <dd class="font-poster text-lg leading-tight font-bold">{soles(amount ?? '')}</dd>
       </div>
     {/each}
   </dl>

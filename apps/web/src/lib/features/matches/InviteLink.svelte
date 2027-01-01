@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
   import { apiErrorMessage } from '#lib/api/response.js'
-  import { Alert, Button } from '#lib/components/index.js'
+  import { Alert, Button, CopyLink, Modal, buttonClass } from '#lib/components/index.js'
   import { formatDateTime } from '#lib/utils/date.js'
   import type { Match } from '@fallas-fc/contracts'
   import { createMutation } from '@tanstack/svelte-query'
@@ -9,6 +9,7 @@
   import { createInvitation } from './queries'
 
   const { match }: { match: Match } = $props()
+  let isOpen = $state(false)
 
   // The token goes after `#`, which browsers never send to a server.
   const invite = createMutation(() => ({
@@ -24,22 +25,51 @@
     )}`
 </script>
 
-<h3 class="mt-6 mb-2 font-semibold">Invitar a alguien con cuenta propia</h3>
-{#if invite.error}<Alert tone="danger">{apiErrorMessage(invite.error)}</Alert>{/if}
-{#if invite.data}
-  <p class="mb-2 rounded-lg border border-line bg-surface p-3 text-sm break-all">{invite.data}</p>
-  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
-  <a class="underline" href={whatsappUrl(invite.data)} target="_blank" rel="noreferrer external">
-    Compartir por WhatsApp
-  </a>
-{:else}
-  <Button
-    variant="secondary"
-    disabled={invite.isPending}
-    onclick={() => {
-      invite.mutate()
+<Button
+  variant="secondary"
+  size="sm"
+  aria-label="Enlace de invitación"
+  onclick={() => {
+    isOpen = true
+    if (!invite.data && !invite.isPending) invite.mutate()
+  }}
+>
+  Enlace
+</Button>
+
+{#if isOpen}
+  <Modal
+    title="Enlace de invitación"
+    lightDismiss
+    onclose={() => {
+      isOpen = false
     }}
   >
-    Crear enlace de invitación
-  </Button>
+    <p class="mb-3 text-muted">Para alguien con cuenta propia. Vence cuando empieza el partido.</p>
+    {#if invite.data}
+      <CopyLink url={invite.data} />
+      <!-- eslint-disable svelte/no-navigation-without-resolve -- external link -->
+      <a
+        class={['mt-2', buttonClass()]}
+        href={whatsappUrl(invite.data)}
+        target="_blank"
+        rel="noreferrer external"
+      >
+        Compartir por WhatsApp
+      </a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    {:else if invite.error}
+      <Alert tone="danger">{apiErrorMessage(invite.error)}</Alert>
+      <Button
+        class="mt-3"
+        onclick={() => {
+          invite.mutate()
+        }}
+      >
+        Reintentar
+      </Button>
+    {:else}
+      <p class="text-muted" role="status">Creando el enlace…</p>
+    {/if}
+  </Modal>
 {/if}

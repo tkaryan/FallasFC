@@ -7,7 +7,7 @@
   import { untrack } from 'svelte'
   import { addGuest, matchKeys } from './queries'
 
-  const { matchId }: { matchId: string } = $props()
+  const { matchId, onsuccess }: { matchId: string; onsuccess?: () => void } = $props()
   const queryClient = useQueryClient()
 
   const form = createForm({
@@ -19,6 +19,7 @@
         fullName,
       )
       form.reset()
+      onsuccess?.()
       await queryClient.invalidateQueries({ queryKey: matchKeys.all })
     },
     errorMessage: apiErrorMessage,

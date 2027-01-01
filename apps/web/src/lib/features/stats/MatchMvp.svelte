@@ -21,7 +21,7 @@
 </script>
 
 {#if data}
-  <section class="mt-6" aria-labelledby="mvp">
+  <section class="mt-4" aria-labelledby="mvp">
     {#if data.voting.state === 'NOT_OPEN'}
       <h2 id="mvp" class="mb-3">MVP del partido</h2>
       <p>La votación abre al terminar: {formatDateTime(data.voting.opensAt)}</p>
@@ -33,7 +33,7 @@
         <ul class="turf flex flex-wrap justify-center gap-8 p-6">
           {#each winners as winner (winner.participantId)}
             <li class="text-center">
-              <PlayerAvatar avatar={winner.avatar} animated class="mx-auto h-52" />
+              <PlayerAvatar avatar={winner.avatar} animated class="mx-auto h-44" />
               <p
                 class="mt-3 bg-card px-4 py-1 font-poster text-2xl font-extrabold text-ink uppercase italic"
               >
@@ -59,14 +59,14 @@
       {:else if candidates.length === 0}
         <p>No hay otros jugadores por quienes votar.</p>
       {:else}
-        <ul class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <ul class="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
           {#each candidates as player (player.participantId)}
             {@const chosen = data.voting.myVote === player.participantId}
             <li>
               <button
                 type="button"
                 class={[
-                  'flex h-full w-full flex-col items-center rounded-lg border-2 pt-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch disabled:cursor-wait',
+                  'flex h-full w-full flex-col items-center rounded-lg border-2 pt-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch disabled:cursor-wait',
                   chosen ? 'border-card bg-pitch' : 'border-line bg-surface hover:border-pitch',
                 ]}
                 aria-pressed={chosen}
@@ -75,10 +75,10 @@
                   vote.mutate(player.participantId)
                 }}
               >
-                <PlayerAvatar avatar={player.avatar} animated={chosen} class="h-24" />
+                <PlayerAvatar avatar={player.avatar} animated={chosen} class="h-20" />
                 <span
                   class={[
-                    'mt-2 flex w-full flex-1 flex-col justify-center px-1 py-2 leading-tight font-semibold break-words',
+                    'mt-1 flex w-full flex-1 flex-col justify-center px-1 py-1.5 leading-tight font-semibold break-words',
                     chosen && 'bg-card',
                   ]}
                 >

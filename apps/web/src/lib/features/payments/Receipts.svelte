@@ -1,6 +1,6 @@
 <script lang="ts">
   import { apiErrorMessage } from '#lib/api/response.js'
-  import { Alert, Button } from '#lib/components/index.js'
+  import { Alert, Button, buttonClass, Modal } from '#lib/components/index.js'
   import { RECEIPT_MAX_BYTES, RECEIPT_MIME_TYPES, type Payment } from '@fallas-fc/contracts'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
   import { onDestroy } from 'svelte'
@@ -8,7 +8,6 @@
 
   const { matchId, payment }: { matchId: string; payment: Payment } = $props()
   const queryClient = useQueryClient()
-  const inputId = $props.id()
   let tooLarge = $state(false)
   let imageUrl = $state<string | null>(null)
 
@@ -41,46 +40,50 @@
   }
 </script>
 
+{#each payment.receiptIds as receiptId, index (receiptId)}
+  <Button
+    variant="secondary"
+    size="sm"
+    disabled={view.isPending}
+    onclick={() => {
+      view.mutate(receiptId)
+    }}
+  >
+    Ver comprobante {payment.receiptIds.length > 1 ? index + 1 : ''}
+  </Button>
+{/each}
+
+{#if payment.canUpload}
+  <label
+    class={[
+      'relative cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-pitch',
+      buttonClass('secondary', 'sm'),
+    ]}
+  >
+    {upload.isPending ? 'Subiendo…' : 'Adjuntar comprobante'}
+    <input
+      class="sr-only"
+      type="file"
+      accept={RECEIPT_MIME_TYPES.join(',')}
+      disabled={upload.isPending}
+      onchange={(event) => {
+        choose(event.currentTarget)
+      }}
+    />
+  </label>
+{/if}
+
 {#if upload.error || view.error}
   <Alert tone="danger">{apiErrorMessage(upload.error ?? view.error)}</Alert>
 {/if}
 {#if tooLarge}<Alert tone="danger">La imagen pesa más de 5 MB.</Alert>{/if}
 
-{#if payment.receiptIds.length === 0}
-  <p class="text-sm text-muted">Sin comprobante</p>
-{:else}
-  <div class="mt-2 flex flex-wrap gap-2">
-    {#each payment.receiptIds as receiptId, index (receiptId)}
-      <Button
-        variant="secondary"
-        disabled={view.isPending}
-        onclick={() => {
-          view.mutate(receiptId)
-        }}
-      >
-        Ver comprobante {index + 1}
-      </Button>
-    {/each}
-  </div>
-{/if}
-
 {#if imageUrl}
-  <img class="mt-2 w-full rounded-lg border border-line" src={imageUrl} alt="Comprobante" />
-  <Button variant="secondary" class="mt-2" onclick={close}>Cerrar imagen</Button>
-{/if}
-
-{#if payment.canUpload}
-  <label class="mt-2 block text-sm font-medium" for={inputId}>
-    {upload.isPending ? 'Subiendo…' : 'Adjuntar comprobante (PNG, JPG o WebP)'}
-  </label>
-  <input
-    id={inputId}
-    class="min-h-11 w-full text-sm"
-    type="file"
-    accept={RECEIPT_MIME_TYPES.join(',')}
-    disabled={upload.isPending}
-    onchange={(event) => {
-      choose(event.currentTarget)
-    }}
-  />
+  <Modal title="Comprobante" lightDismiss onclose={close}>
+    <img
+      class="mx-auto max-h-[70dvh] rounded-lg border border-line"
+      src={imageUrl}
+      alt="Comprobante"
+    />
+  </Modal>
 {/if}

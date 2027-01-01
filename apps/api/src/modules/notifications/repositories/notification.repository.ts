@@ -1,6 +1,6 @@
 import type { Notification } from '@fallas-fc/contracts'
 import { schema, type Database } from '@fallas-fc/database'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 
 const { notifications } = schema
 
@@ -10,6 +10,9 @@ export interface NotificationRepository {
   unreadCount(userId: string): Promise<number>
   markRead(userId: string, notificationId: string): Promise<void>
   markAllRead(userId: string): Promise<void>
+  remove(userId: string, notificationId: string): Promise<void>
+  /** One that arrived meanwhile was not seen yet, so it stays. */
+  removeRead(userId: string): Promise<void>
 }
 
 export function createNotificationRepository(database: Database): NotificationRepository {
@@ -51,6 +54,18 @@ export function createNotificationRepository(database: Database): NotificationRe
 
     async markAllRead(userId) {
       await database.update(notifications).set({ readAt: new Date() }).where(unread(userId))
+    },
+
+    async remove(userId, notificationId) {
+      await database
+        .delete(notifications)
+        .where(and(eq(notifications.userId, userId), eq(notifications.id, notificationId)))
+    },
+
+    async removeRead(userId) {
+      await database
+        .delete(notifications)
+        .where(and(eq(notifications.userId, userId), isNotNull(notifications.readAt)))
     },
   }
 }

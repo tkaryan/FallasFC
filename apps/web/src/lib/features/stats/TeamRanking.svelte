@@ -7,7 +7,7 @@
   const ranking = createRankingQuery(() => teamId)
 </script>
 
-<section class="mt-8" aria-labelledby="ranking">
+<section class="mt-4" aria-labelledby="ranking">
   <h2 id="ranking" class="mb-3">Tabla del equipo</h2>
   {#if ranking.data}
     {#if ranking.data.length === 0}
@@ -19,7 +19,7 @@
         <table class="w-full text-left">
           <thead class="text-sm text-muted">
             <tr>
-              <th scope="col" class="p-3 font-medium">Jugador</th>
+              <th scope="col" class="px-3 py-2 font-medium">Jugador</th>
               <th scope="col" class="p-2 text-right font-medium">
                 <abbr title="Partidos jugados">PJ</abbr>
               </th>
@@ -33,19 +33,19 @@
           <tbody class="divide-y divide-line">
             {#each ranking.data as row (row.playerId)}
               <tr class={row.isSelf ? 'bg-sage' : ''}>
-                <th scope="row" class="px-3 py-1 font-medium">
+                <th scope="row" class="px-3 py-0 font-medium">
                   <a
-                    class="flex min-h-14 items-center gap-2 break-words underline decoration-line underline-offset-4"
+                    class="flex min-h-11 items-center gap-2 break-words underline decoration-line underline-offset-4"
                     href={resolve('/(app)/players/[playerId]', { playerId: row.playerId })}
                   >
-                    <PlayerAvatar avatar={row.avatar} class="h-12 shrink-0" />
+                    <PlayerAvatar avatar={row.avatar} class="h-9 shrink-0" />
                     {row.name}
                   </a>
                 </th>
-                <td class="p-2 text-right">{row.played}</td>
-                <td class="p-2 text-right font-semibold">{row.goals}</td>
-                <td class="p-2 text-right">{row.assists}</td>
-                <td class="p-3 text-right">{row.mvps}</td>
+                <td class="px-2 text-right">{row.played}</td>
+                <td class="px-2 text-right font-semibold">{row.goals}</td>
+                <td class="px-2 text-right">{row.assists}</td>
+                <td class="px-3 text-right">{row.mvps}</td>
               </tr>
             {/each}
           </tbody>

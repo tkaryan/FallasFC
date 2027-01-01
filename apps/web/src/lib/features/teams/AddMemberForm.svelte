@@ -6,7 +6,7 @@
   import { useQueryClient } from '@tanstack/svelte-query'
   import { addMember, teamKeys } from './queries'
 
-  const { teamId }: { teamId: string } = $props()
+  const { teamId, onsuccess }: { teamId: string; onsuccess?: () => void } = $props()
   const queryClient = useQueryClient()
 
   const form = createForm({
@@ -15,13 +15,13 @@
     onSubmit: async ({ email }) => {
       await addMember(teamId, email)
       form.reset()
+      onsuccess?.()
       await queryClient.invalidateQueries({ queryKey: teamKeys.members(teamId) })
     },
     errorMessage: apiErrorMessage,
   })
 </script>
 
-<h3 class="mt-6 mb-2 font-semibold">Agregar integrante</h3>
 <Form {form} submitLabel="Agregar" submittingLabel="Agregando…">
   <TextField
     label="Correo de su cuenta"

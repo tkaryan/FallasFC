@@ -5,12 +5,16 @@
   import { resolve } from '$app/paths'
   import favicon from '#lib/assets/favicon.svg'
   import { session } from '#lib/features/auth/index.js'
-  import { NotificationLink } from '#lib/features/notifications/index.js'
+  import { NotificationBell } from '#lib/features/notifications/index.js'
+  import { AccountMenu } from '#lib/features/profile/index.js'
   import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query'
   import { onMount } from 'svelte'
   import type { LayoutProps } from './$types'
 
   const { children }: LayoutProps = $props()
+
+  // Pages with panels side by side. The rest is a single column of text or a form.
+  const WIDE_PAGES = ['/', '/(app)/matches/[matchId]', '/(app)/teams/[teamId]']
 
   // Queries run in the browser only; the server renders their loading state.
   const queryClient = new QueryClient({
@@ -35,12 +39,12 @@
       class="mx-auto flex max-w-6xl items-center justify-between px-4 sm:px-8"
       aria-label="Principal"
     >
-      <a class="py-4 font-poster text-2xl font-extrabold uppercase italic" href={resolve('/')}>
+      <a class="py-3 font-poster text-2xl font-extrabold uppercase italic" href={resolve('/')}>
         Fallas FC
       </a>
       {#if session.status === 'authenticated'}
         <span
-          class="flex gap-4 font-poster text-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:border-b-4 [&_a]:border-transparent [&_a]:pt-1 [&_a:hover]:border-pitch [&_a[aria-current]]:border-card"
+          class="flex items-center gap-2 font-poster text-lg [&>a]:flex [&>a]:min-h-11 [&>a]:items-center [&>a]:border-b-4 [&>a]:border-transparent [&>a]:pt-1 [&>a:hover]:border-pitch [&>a[aria-current]]:border-card"
         >
           <a
             href={resolve('/(app)/player')}
@@ -48,13 +52,8 @@
           >
             Mi jugador
           </a>
-          <NotificationLink />
-          <a
-            href={resolve('/(app)/profile')}
-            aria-current={page.route.id === '/(app)/profile' ? 'page' : undefined}
-          >
-            Mi perfil
-          </a>
+          <NotificationBell />
+          <AccountMenu />
         </span>
       {:else if session.status === 'anonymous'}
         <a class="underline" href={resolve('/(auth)/sign-in')}>Ingresar</a>
@@ -63,10 +62,8 @@
   </header>
   <main
     class={[
-      'mx-auto px-4 py-6 sm:px-8 sm:py-10',
-      page.route.id === '/' || page.route.id === '/(app)/matches/[matchId]'
-        ? 'max-w-6xl'
-        : 'max-w-2xl',
+      'mx-auto px-4 py-4 sm:px-8 sm:py-6',
+      WIDE_PAGES.includes(page.route.id ?? '') ? 'max-w-6xl' : 'max-w-2xl',
     ]}
   >
     {@render children()}

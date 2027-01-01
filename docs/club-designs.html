@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="es-PE">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fallas FC · Estudio de partido</title>
+    <style>
+      :root {
+        --ink: #19392c;
+        --forest: #24583f;
+        --sage: #dce9da;
+        --paper: #f5f5ec;
+        --white: #fffef9;
+        --muted: #516459;
+        --line: #bdcbbd;
+        --lime: #dcec9b;
+        --radius: 6px;
+        --ui: Candara, 'Trebuchet MS', system-ui, sans-serif;
+        --title: Cambria, Charter, Georgia, serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 18px/1.45 var(--ui);
+      }
+      main,
+      header > div {
+        width: min(1080px, calc(100% - 40px));
+        margin: auto;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      header > div,
+      .brand,
+      .controls,
+      .choices,
+      .identity,
+      .venue,
+      .fact,
+      .role,
+      .price {
+        display: flex;
+        align-items: center;
+      }
+      header > div {
+        height: 66px;
+        justify-content: space-between;
+      }
+      .brand {
+        gap: 12px;
+        font: 700 24px var(--ui);
+      }
+      .crest {
+        display: inline-grid;
+        place-items: center;
+        background: var(--forest);
+        color: white;
+        border-radius: 3px 3px 12px 12px;
+        width: 34px;
+        height: 38px;
+        font: bold 15px var(--ui);
+      }
+      header small,
+      .context,
+      .label,
+      dt {
+        color: var(--muted);
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      dl,
+      dd,
+      ul {
+        margin: 0;
+      }
+      h1 {
+        font: normal clamp(42px, 6vw, 72px)/1.08 var(--title);
+        letter-spacing: -0.035em;
+        margin: 30px 0 16px;
+      }
+      .controls {
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .choices,
+      .role {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      button,
+      summary {
+        font: inherit;
+        cursor: pointer;
+      }
+      button {
+        color: var(--ink);
+        min-height: 44px;
+      }
+      .choices button,
+      .role button {
+        background: transparent;
+        border: 0;
+        font-size: 16px;
+        padding: 8px 12px;
+        border-radius: var(--radius);
+      }
+      .choices {
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+      }
+      .choices button {
+        border-radius: 0;
+        border-bottom: 3px solid transparent;
+      }
+      .choices button[aria-pressed='true'] {
+        border-color: var(--forest);
+        font-weight: bold;
+        color: var(--forest);
+      }
+      .role {
+        padding: 2px;
+        background: #e4e9de;
+        border-radius: var(--radius);
+      }
+      .role button[aria-pressed='true'] {
+        color: white;
+        background: var(--forest);
+      }
+      button:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #906019;
+        outline-offset: 2px;
+      }
+      .context {
+        margin: 14px 0 22px;
+      }
+      .preview {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 44px;
+      }
+      .identity {
+        gap: 10px;
+        padding: 13px clamp(18px, 4vw, 46px);
+        border-bottom: 1px solid var(--line);
+        font-size: 16px;
+        font-weight: bold;
+      }
+      .kit {
+        width: 20px;
+        height: 21px;
+        background: var(--forest);
+        clip-path: polygon(
+          27% 0,
+          40% 6%,
+          60% 6%,
+          73% 0,
+          100% 22%,
+          84% 44%,
+          73% 36%,
+          73% 100%,
+          27% 100%,
+          27% 36%,
+          16% 44%,
+          0 22%
+        );
+      }
+      .match {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+      }
+      .hero,
+      .side {
+        padding: clamp(22px, 4vw, 46px);
+      }
+      .hero {
+        background: var(--sage);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 16px;
+      }
+      h2 {
+        font: normal clamp(40px, 5vw, 65px)/1.04 var(--title);
+        letter-spacing: -0.03em;
+      }
+      .when {
+        font-weight: bold;
+      }
+      .venue {
+        gap: 8px;
+      }
+      .pin {
+        width: 16px;
+        height: 16px;
+        border: 2px solid currentColor;
+        border-radius: 50% 50% 50% 0;
+        transform: rotate(-45deg);
+        position: relative;
+        flex: none;
+        margin: 0 4px 4px 1px;
+      }
+      .pin:after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        border: 1px solid;
+        border-radius: 50%;
+      }
+      .side {
+        display: grid;
+        align-content: center;
+        gap: 14px;
+      }
+      h3 {
+        font: 700 26px/1.15 var(--ui);
+      }
+      .price,
+      .fact {
+        justify-content: space-between;
+        gap: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .primary {
+        border: 0;
+        background: var(--forest);
+        color: white;
+        border-radius: var(--radius);
+        padding: 10px 16px;
+        font-weight: bold;
+      }
+      details {
+        border-top: 1px solid var(--line);
+      }
+      summary {
+        min-height: 44px;
+        padding: 12px 0;
+        color: var(--forest);
+        font-weight: bold;
+      }
+      .roster {
+        padding: 4px clamp(18px, 4vw, 46px);
+      }
+      ul {
+        padding: 0 0 16px;
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+        gap: 8px;
+      }
+      .fact {
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .amount,
+      .clock,
+      .free {
+        font-variant-numeric: tabular-nums;
+      }
+      .amount {
+        font: normal 38px/1 var(--title);
+      }
+      .agenda .hero {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        justify-content: start;
+        gap: 24px;
+      }
+      .calendar {
+        background: var(--white);
+        color: var(--forest);
+        border-block: 4px solid var(--forest);
+        text-align: center;
+        padding: 8px 14px;
+      }
+      .calendar strong {
+        display: block;
+        font: normal clamp(48px, 6vw, 78px)/1 var(--title);
+      }
+      .calendar span {
+        font-size: 16px;
+      }
+      .stack > * + * {
+        margin-top: 10px;
+      }
+      .night .hero {
+        background: #153e32;
+        color: #fafbf2;
+      }
+      .night .clock {
+        font: 600 clamp(58px, 8vw, 98px)/1 var(--ui);
+        color: var(--lime);
+        letter-spacing: -0.035em;
+      }
+      .night h2,
+      .group h2 {
+        font-size: clamp(32px, 4vw, 46px);
+      }
+      .group .hero {
+        background: #ececdb;
+        border-left: 8px solid #778749;
+      }
+      .free {
+        font: normal clamp(44px, 6vw, 72px)/1.05 var(--title);
+      }
+      .meter {
+        display: flex;
+        gap: 4px;
+        width: min(100%, 320px);
+      }
+      .meter i {
+        height: 10px;
+        flex: 1;
+        background: var(--forest);
+      }
+      .meter i.available {
+        background: transparent;
+        border: 1px solid var(--forest);
+      }
+      @media (max-width: 720px) {
+        .match {
+          grid-template-columns: 1fr;
+        }
+        .hero,
+        .side {
+          padding: 24px;
+        }
+        .context {
+          margin-bottom: 16px;
+        }
+        .agenda .hero {
+          gap: 16px;
+        }
+        .side {
+          gap: 12px;
+        }
+        .choices button {
+          padding-inline: 8px;
+        }
+      }
+      @media (max-width: 420px) {
+        main,
+        header > div {
+          width: calc(100% - 24px);
+        }
+        .agenda .hero {
+          grid-template-columns: 1fr;
+        }
+        .calendar {
+          justify-self: start;
+          display: flex;
+          gap: 5px;
+          align-items: baseline;
+          padding: 4px 9px;
+          border-block-width: 2px;
+        }
+        .calendar strong {
+          font-size: 24px;
+        }
+        .controls {
+          gap: 10px;
+        }
+      }
+      .poster .hero {
+        background: #275c3d;
+        color: white;
+        align-items: flex-start;
+      }
+      .poster h2 {
+        font:
+          italic 800 clamp(40px, 6vw, 68px)/1.07 'Segoe UI',
+          system-ui,
+          sans-serif;
+        text-transform: uppercase;
+        letter-spacing: -0.025em;
+      }
+      .poster .state {
+        border-left: 4px solid #dfebdd;
+        padding-left: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <span class="brand"><span aria-hidden="true" class="crest">FC</span>Fallas FC</span
+        ><small>Estudio de interfaz</small>
+      </div>
+    </header>
+    <main>
+      <h1>El partido del sábado</h1>
+      <div class="controls">
+        <div class="choices" role="group" aria-label="Propuesta visual">
+          <button data-design="poster" aria-pressed="true">Cartel de cancha</button
+          ><button data-design="agenda" aria-pressed="false">La agenda</button
+          ><button data-design="night" aria-pressed="false">Bajo los focos</button
+          ><button data-design="group" aria-pressed="false">La lista</button>
+        </div>
+        <div class="role" role="group" aria-label="Rol de ejemplo">
+          <button data-role="player" aria-pressed="true">Jugador</button
+          ><button data-role="admin" aria-pressed="false">Administrador</button>
+        </div>
+      </div>
+      <p class="context" id="description"></p>
+      <article class="preview" aria-label="Vista de ejemplo del partido">
+        <div class="identity"><span class="kit" aria-hidden="true"></span>Los del sábado</div>
+        <div class="match">
+          <div class="hero" id="hero"></div>
+          <div class="side" id="side"></div>
+        </div>
+        <details class="roster">
+          <summary id="rosterTitle"></summary>
+          <ul id="roster"></ul>
+        </details>
+      </article>
+    </main>
+    <script>
+      const names = [
+        'Andrés Rojas',
+        'Bruno Vega',
+        'Carla Ruiz',
+        'Daniel Paz',
+        'Diego Soto',
+        'Elena León',
+        'José Díaz',
+        'Lucía Vera',
+        'Luis Mora',
+        'María Solís',
+        'Pablo Ríos',
+      ]
+      const descriptions = {
+        poster:
+          'El horario y el nombre encabezan el cartel. Cancha, cupos y precio acompañan la inscripción.',
+        agenda: 'Verde salvia y papel crema. La fecha abre la ficha, como en una agenda de club.',
+        night:
+          'Verde noche y lima. La hora se reconoce de un vistazo, incluso con el teléfono a distancia.',
+        group:
+          'Oliva y verde cancha. Los espacios vacíos muestran cuánta gente falta para completar el grupo.',
+      }
+      let design = 'poster'
+      let role = 'player'
+      let joined = false
+      const get = (id) => document.getElementById(id)
+      const venue =
+        '<p class="venue"><span class="pin" aria-hidden="true"></span>La Doce · Surquillo</p>'
+      function render() {
+        const players = joined ? [...names, 'Tú'] : names
+        const remaining = 14 - players.length
+        const availability = remaining + ' cupos libres'
+        const blocks = Array.from({ length: 14 }, (_, index) =>
+          index < players.length ? '<i></i>' : '<i class="available"></i>',
+        ).join('')
+        const hero = {
+          poster:
+            '<p class="when">Sábado 9 de enero · 20:00</p><h2>La pichanga</h2><p class="state">Abierto</p>',
+          agenda:
+            '<div class="calendar"><span>Enero</span><strong>09</strong><span>Sábado</span></div><div class="stack"><h2>La pichanga</h2><p class="when">8:00 p. m.</p>' +
+            venue +
+            '</div>',
+          night:
+            '<h2>La pichanga</h2><div><p>Sábado 9 de enero</p><div class="clock">20:00</div></div>' +
+            venue,
+          group:
+            '<h2>La pichanga</h2><div class="free">' +
+            availability +
+            '</div><div class="meter" aria-hidden="true">' +
+            blocks +
+            '</div>',
+        }
+        document.querySelector('.preview').className = 'preview ' + design
+        get('description').textContent = descriptions[design]
+        get('hero').innerHTML = hero[design]
+        const groupInfo =
+          '<div class="stack"><p class="when">Sábado 9 de enero · 20:00</p>' + venue + '</div>'
+        const money = (value) => 'S/ ' + value.toFixed(2)
+        const price = '<p class="price"><span>Por persona</span><b>S/ 15.00</b></p>'
+        const finance =
+          '<p class="label">Recaudación confirmada</p><b class="amount">S/ 120.00</b><details><summary>Desglose de pagos</summary><dl>' +
+          [
+            ['Esperado', players.length * 15],
+            ['En revisión', 15],
+            ['Pendiente', (players.length - 9) * 15],
+          ]
+            .map(
+              ([label, value]) =>
+                '<div class="fact"><dt>' + label + '</dt><dd>' + money(value) + '</dd></div>',
+            )
+            .join('') +
+          '</dl></details>'
+        get('side').innerHTML =
+          (design === 'group' ? groupInfo : design === 'poster' ? venue : '') +
+          (role === 'player'
+            ? (design === 'group' ? '' : '<h3>' + availability + '</h3>') +
+              price +
+              '<button class="primary" id="join">' +
+              (joined ? 'Salir del partido' : 'Inscribirme') +
+              '</button>'
+            : finance)
+        get('rosterTitle').textContent = 'Inscritos (' + players.length + ' de 14)'
+        get('roster').innerHTML = players.map((name) => '<li>' + name + '</li>').join('')
+      }
+      document.addEventListener('click', (event) => {
+        const button = event.target.closest('button')
+        if (!button) return
+        if (button.id === 'join') {
+          joined = !joined
+          render()
+          get('join').focus()
+          return
+        }
+        if (button.dataset.design) design = button.dataset.design
+        if (button.dataset.role) role = button.dataset.role
+        button.parentElement
+          .querySelectorAll('button')
+          .forEach((option) => option.setAttribute('aria-pressed', String(option === button)))
+        render()
+      })
+      render()
+    </script>
+  </body>
+</html>

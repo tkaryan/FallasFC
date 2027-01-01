@@ -10,11 +10,19 @@
     type Spot,
   } from '@fallas-fc/contracts'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
-  import { tick } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { drawTeams, fitToPitch, movePlayer } from './lineup'
   import { createLineupQuery, matchKeys, saveLineup } from './queries'
 
-  const { matchId }: { matchId: string } = $props()
+  interface Props {
+    matchId: string
+    /** What a phone shows. On a desktop both are side by side. */
+    view: 'pitch' | 'players'
+    /** List of players, next to the pitch. */
+    children: Snippet
+  }
+
+  const { matchId, view, children }: Props = $props()
   const queryClient = useQueryClient()
   const lineup = createLineupQuery(() => matchId)
   const key = $derived(matchKeys.lineup(matchId))
@@ -23,6 +31,11 @@
   const players = $derived(lineup.data?.players ?? [])
   const onPitch = $derived(players.filter((player) => player.spot))
   const bench = $derived(players.filter((player) => !player.spot))
+  const showsPitch = $derived(canEdit || onPitch.length > 0)
+  const hidesPitch = $derived(view !== 'pitch' && 'max-lg:hidden')
+  const selectedOnPitch = $derived(
+    onPitch.find((player) => player.participantId === selected)?.participantId,
+  )
   const sizes = Array.from(
     { length: MAX_PITCH_SIZE - MIN_PITCH_SIZE + 1 },
     (_, index) => MIN_PITCH_SIZE + index,
@@ -31,9 +44,17 @@
   let pitch = $state<HTMLElement>()
   let selected = $state<string | null>(null)
   let warning = $state<string | null>(null)
-  let drag = $state<{ id: string; startX: number; startY: number; x: number; y: number } | null>(
-    null,
-  )
+  interface Drag {
+    player: LineupPlayer
+    /** Where the player was when it was grabbed. */
+    from: DOMRect
+    startX: number
+    startY: number
+    x: number
+    y: number
+  }
+  let drag = $state.raw<Drag | null>(null)
+  const isDragging = $derived(drag !== null && (drag.x !== 0 || drag.y !== 0))
   // The browser also sends a click when a drag ends.
   let hasDragged = false
 
@@ -70,11 +91,18 @@
     return x < 0 || x > 100 || y < 0 || y > 100 ? null : { x, y }
   }
 
-  function grab(event: PointerEvent & { currentTarget: HTMLElement }, id: string) {
+  function grab(event: PointerEvent & { currentTarget: HTMLElement }, player: LineupPlayer) {
     hasDragged = false
     if (!canEdit || !event.isPrimary || event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag = { id, startX: event.clientX, startY: event.clientY, x: 0, y: 0 }
+    drag = {
+      player,
+      from: event.currentTarget.getBoundingClientRect(),
+      startX: event.clientX,
+      startY: event.clientY,
+      x: 0,
+      y: 0,
+    }
   }
 
   function follow(event: PointerEvent) {
@@ -87,12 +115,15 @@
     drag = { ...drag, x, y }
   }
 
-  function release(event: PointerEvent & { currentTarget: HTMLElement }) {
+  function release() {
     if (!drag) return
-    const { id } = drag
-    const token = event.currentTarget.getBoundingClientRect()
+    const { player, from, x, y } = drag
     drag = null
-    if (hasDragged) move(id, spotAt(token.left + token.width / 2, token.top + token.height / 2))
+    if (!hasDragged) return
+    move(
+      player.participantId,
+      spotAt(from.left + x + from.width / 2, from.top + y + from.height / 2),
+    )
   }
 
   const STEPS: Record<string, Spot> = {
@@ -114,28 +145,44 @@
   }
 </script>
 
+{#snippet figure(player: LineupPlayer, isSelected: boolean)}
+  <PlayerAvatar
+    class="pointer-events-none h-[clamp(1.75rem,10cqw,2.5rem)]"
+    avatar={player.avatar}
+  />
+  <span
+    class={[
+      'max-w-full truncate px-1 font-poster text-xs leading-4 font-bold',
+      isSelected
+        ? 'bg-card text-ink'
+        : player.spot && !isHomeSpot(player.spot)
+          ? 'bg-pitch-deep text-white'
+          : 'bg-surface text-ink',
+    ]}
+  >
+    {player.name}
+  </span>
+{/snippet}
+
 {#snippet token(player: LineupPlayer)}
-  {@const isDragged = drag?.id === player.participantId}
   {@const isSelected = selected === player.participantId}
   <button
     type="button"
     id="token-{player.participantId}"
     class={[
-      'token flex w-15 flex-col items-center rounded-lg focus-visible:outline-2 focus-visible:outline-card',
+      'token flex shrink-0 flex-col items-center rounded-lg focus-visible:outline-2 focus-visible:outline-card',
       player.spot && 'absolute',
-      canEdit && 'cursor-grab touch-none select-none',
-      isDragged && 'z-20 cursor-grabbing',
+      // On the bench a finger moving up or down scrolls it.
+      canEdit && ['cursor-grab select-none', player.spot ? 'touch-none' : 'touch-pan-y'],
+      isDragging && drag?.player.participantId === player.participantId && 'opacity-30',
     ]}
     style:left={player.spot && `${String(player.spot.x)}%`}
     style:top={player.spot && `${String(player.spot.y)}%`}
     style:translate={player.spot && '-50% -50%'}
-    style:transform={isDragged && drag
-      ? `translate(${String(drag.x)}px, ${String(drag.y)}px) scale(1.15)`
-      : undefined}
     disabled={!canEdit}
     aria-pressed={canEdit ? isSelected : undefined}
     onpointerdown={(event) => {
-      grab(event, player.participantId)
+      grab(event, player)
     }}
     onpointermove={follow}
     onpointerup={release}
@@ -147,57 +194,84 @@
     }}
     onkeydown={(event) => press(event, player)}
   >
-    <PlayerAvatar class="pointer-events-none h-10" avatar={player.avatar} />
-    <span
-      class={[
-        'max-w-full truncate px-1 font-poster text-xs leading-4 font-bold',
-        isSelected
-          ? 'bg-card text-ink'
-          : player.spot && !isHomeSpot(player.spot)
-            ? 'bg-pitch-deep text-white'
-            : 'bg-surface text-ink',
-      ]}
-    >
-      {player.name}
-    </span>
+    {@render figure(player, isSelected)}
   </button>
 {/snippet}
 
-<section class="mt-8" aria-labelledby="lineup">
-  <h2 id="lineup" class="mb-3">Formación</h2>
-  {#if !lineup.data}
-    <QueryState query={lineup} />
-  {:else if !canEdit && onPitch.length === 0}
-    <p class="text-muted">Todavía no se armó la formación.</p>
+<section aria-labelledby="lineup">
+  <h2 id="lineup" class="sr-only">Formación</h2>
+  {#if !lineup.data || !showsPitch}
+    <div class={['lg:mb-6', view !== 'pitch' && 'max-lg:hidden']}>
+      {#if lineup.data}
+        <p class="text-muted">Todavía no se armó la formación.</p>
+      {:else}
+        <QueryState query={lineup} />
+      {/if}
+    </div>
+    <div class={view !== 'players' ? 'max-lg:hidden' : ''}>{@render children()}</div>
   {:else}
-    {#if canEdit}
-      <fieldset class="mb-3">
-        <legend class="mb-1 text-sm text-muted">Tipo de cancha</legend>
-        <div class="flex max-w-md">
-          {#each sizes as size (size)}
-            <button
-              type="button"
-              class={[
-                'min-h-11 flex-1 font-poster text-lg font-bold focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-card',
-                size === pitchSize ? 'bg-card text-ink' : 'bg-pitch-deep text-white',
-              ]}
-              aria-pressed={size === pitchSize}
-              aria-label="Fútbol {size}"
-              onclick={() => {
-                change({ pitchSize: size, players: fitToPitch(players, size) })
-              }}
-            >
-              {size}
-            </button>
-          {/each}
-        </div>
-      </fieldset>
-    {/if}
-    <p class="mb-2 font-poster text-xl font-bold">{pitchSize} vs {pitchSize}</p>
-    {#if save.error}<Alert tone="danger">{apiErrorMessage(save.error)}</Alert>{/if}
+    <div class={['board', view === 'players' && 'only-players']}>
+      <div
+        class={[
+          'tools flex min-h-9 flex-wrap items-center gap-2 pointer-coarse:min-h-11',
+          hidesPitch,
+        ]}
+      >
+        {#if canEdit}
+          <select
+            class="min-h-9 rounded-lg border border-line px-2 font-poster text-lg font-bold focus-visible:outline-2 focus-visible:outline-pitch pointer-coarse:min-h-11"
+            aria-label="Tipo de cancha"
+            value={pitchSize}
+            onchange={(event) => {
+              const size = Number(event.currentTarget.value)
+              change({ pitchSize: size, players: fitToPitch(players, size) })
+            }}
+          >
+            {#each sizes as size (size)}<option value={size}>{size} vs {size}</option>{/each}
+          </select>
+        {:else}
+          <p class="font-poster text-xl font-bold">{pitchSize} vs {pitchSize}</p>
+        {/if}
+        {#if canEdit && selectedOnPitch}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => {
+              move(selectedOnPitch, null)
+            }}
+          >
+            Mandar a la banca
+          </Button>
+        {:else if canEdit && onPitch.length > 0}
+          <ConfirmButton
+            label="Sortear"
+            describe="Sortear equipos de nuevo"
+            size="sm"
+            onconfirm={() => {
+              change({ players: drawTeams(players, pitchSize) })
+            }}
+          />
+          <ConfirmButton
+            label="Vaciar"
+            describe="Vaciar la cancha"
+            size="sm"
+            onconfirm={() => {
+              change({ players: players.map((player) => ({ ...player, spot: null })) })
+            }}
+          />
+        {:else if canEdit && players.length > 0}
+          <Button
+            size="sm"
+            onclick={() => {
+              change({ players: drawTeams(players, pitchSize) })
+            }}
+          >
+            Sortear equipos
+          </Button>
+        {/if}
+      </div>
 
-    <div class="flex flex-col gap-4 md:flex-row">
-      <div class="pitch relative w-full max-w-md shrink-0" bind:this={pitch}>
+      <div class={['pitch relative', hidesPitch]} bind:this={pitch}>
         <svg
           class="absolute inset-0 size-full"
           viewBox="0 0 68 102"
@@ -227,70 +301,85 @@
         {#each onPitch as player (player.participantId)}{@render token(player)}{/each}
       </div>
 
-      <div class="min-w-0 flex-1">
-        {#if warning}<div class="mb-3"><Alert tone="danger">{warning}</Alert></div>{/if}
-        {#if canEdit || bench.length > 0}
-          <h3 class="mb-2 font-semibold">Banca</h3>
-          {#if bench.length > 0}
-            <div class="flex flex-wrap gap-2 rounded-lg bg-sage p-3">
-              {#each bench as player (player.participantId)}{@render token(player)}{/each}
-            </div>
-          {:else}
-            <p class="text-muted">
-              {players.length > 0
-                ? 'Todos están en la cancha.'
-                : 'Aún no hay jugadores confirmados.'}
-            </p>
-          {/if}
-        {/if}
-        {#if canEdit && players.length > 0}
-          <p class="mt-3 text-sm text-muted">
-            Arrastra a cada jugador a su puesto, o tócalo y luego toca la cancha. Se guarda solo.
-          </p>
-          <div class="mt-3 flex flex-wrap gap-2">
-            {#if selected && onPitch.some((player) => player.participantId === selected)}
-              <Button
-                variant="secondary"
-                onclick={() => {
-                  if (selected) move(selected, null)
-                }}
-              >
-                Mandar a la banca
-              </Button>
-            {/if}
-            {#if onPitch.length > 0}
-              <ConfirmButton
-                label="Sortear equipos"
-                describe="Sortear equipos de nuevo"
-                onconfirm={() => {
-                  change({ players: drawTeams(players, pitchSize) })
-                }}
-              />
-              <ConfirmButton
-                label="Vaciar cancha"
-                describe="Vaciar la cancha"
-                onconfirm={() => {
-                  change({ players: players.map((player) => ({ ...player, spot: null })) })
-                }}
-              />
+      {#if canEdit || bench.length > 0}
+        <div class={['bench relative rounded-lg bg-sage lg:p-2', hidesPitch]}>
+          <div
+            class="absolute inset-0 flex flex-col gap-1 overflow-y-auto p-0.5 lg:static lg:max-h-36 lg:flex-row lg:flex-wrap lg:gap-2"
+          >
+            <h3 class="w-full text-center text-sm font-semibold lg:w-auto lg:pt-1">Banca</h3>
+            {#each bench as player (player.participantId)}
+              {@render token(player)}
             {:else}
-              <Button
-                onclick={() => {
-                  change({ players: drawTeams(players, pitchSize) })
-                }}
-              >
-                Sortear equipos
-              </Button>
-            {/if}
+              <p class="text-center text-xs text-muted lg:pt-1.5 lg:text-sm">
+                {players.length > 0
+                  ? 'Todos están en la cancha.'
+                  : 'Aún no hay jugadores confirmados.'}
+              </p>
+            {/each}
           </div>
+        </div>
+      {/if}
+
+      <div class={['help text-sm text-muted', hidesPitch]}>
+        {#if save.error}<Alert tone="danger">{apiErrorMessage(save.error)}</Alert>{/if}
+        {#if warning}
+          <Alert tone="danger">{warning}</Alert>
+        {:else if canEdit && players.length > 0}
+          <p>Arrastra a cada jugador, o tócalo y luego toca la cancha. Se guarda solo.</p>
         {/if}
+      </div>
+
+      <div class={['players relative', view !== 'players' && 'max-lg:hidden']}>
+        <!-- It never makes the board taller: a long list scrolls inside. -->
+        <div class="lg:absolute lg:inset-0">{@render children()}</div>
       </div>
     </div>
   {/if}
 </section>
 
+{#if drag && isDragging}
+  <!-- Above everything: the bench scrolls and would cut off a player on its way out. -->
+  <div
+    class="token pointer-events-none fixed z-50 flex flex-col items-center"
+    style:left="{drag.from.left + drag.x}px"
+    style:top="{drag.from.top + drag.y}px"
+    style:width="{drag.from.width}px"
+    aria-hidden="true"
+  >
+    {@render figure(drag.player, selected === drag.player.participantId)}
+  </div>
+{/if}
+
 <style>
+  .board {
+    --pitch-width: min(100vw - 7.5rem, max(15rem, (100svh - 20rem) * 2 / 3));
+    display: grid;
+    grid-template:
+      'tools tools' auto
+      'pitch bench' auto
+      'help help' auto
+      'players players' auto
+      / auto minmax(4rem, 1fr);
+    gap: 0.5rem;
+  }
+  .tools {
+    grid-area: tools;
+  }
+  .bench {
+    grid-area: bench;
+  }
+  .help {
+    grid-area: help;
+  }
+  .players {
+    grid-area: players;
+  }
   .pitch {
+    grid-area: pitch;
+    align-self: start;
+    /* The players on it shrink with it. */
+    container-type: inline-size;
+    width: var(--pitch-width);
     aspect-ratio: 68 / 102;
     background: repeating-linear-gradient(
       0deg,
@@ -298,8 +387,29 @@
       #2c6644 calc(100% / 12) calc(100% / 6)
     );
   }
+  .token {
+    width: clamp(2.75rem, 19cqw, 3.75rem);
+  }
+  /* Without the pitch, its empty rows would still leave their gaps. */
+  @media (width < 64rem) {
+    .only-players {
+      display: block;
+    }
+  }
+  @media (width >= 64rem) {
+    .board {
+      --pitch-width: min(30rem, max(17rem, (100dvh - 15.5rem) * 2 / 3));
+      grid-template:
+        'pitch tools' auto
+        'pitch bench' auto
+        'pitch help' auto
+        'pitch players' minmax(14rem, 1fr)
+        / auto minmax(0, 1fr);
+      gap: 0.75rem 1.5rem;
+    }
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .token {
+    .pitch .token {
       transition:
         left 0.25s ease-out,
         top 0.25s ease-out;

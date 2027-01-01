@@ -10,17 +10,19 @@
 </script>
 
 {#if data}
-  <header class="turf p-5 sm:p-8">
-    <h1 class="text-4xl leading-none font-extrabold break-words uppercase italic sm:text-6xl">
+  <header class="turf flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
+    <h1
+      class="min-w-0 text-3xl leading-none font-extrabold wrap-anywhere uppercase italic sm:text-4xl"
+    >
       {data.name}
     </h1>
-    <p class="mt-3 text-lg">
+    <p>
       <time datetime={data.startsAt}>{formatDateTime(data.startsAt)}</time>
       · {MATCH_STATUS_LABELS[data.status]}
     </p>
     {#if data.viewer.isMember}
       <a
-        class="mt-1 inline-block underline underline-offset-4"
+        class="underline underline-offset-4"
         href={resolve('/(app)/teams/[teamId]', { teamId: data.teamId })}
       >
         {data.teamName}

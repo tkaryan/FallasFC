@@ -47,4 +47,13 @@ export function createNotificationRoutes(
       await repository.markRead(c.var.identity.userId, id)
       return c.body(null, 204)
     })
+    .delete('/', requireAuth, async (c) => {
+      await repository.removeRead(c.var.identity.userId)
+      return c.body(null, 204)
+    })
+    .delete('/:notificationId', requireAuth, async (c) => {
+      const id = parseId(c.req.param('notificationId'))
+      await repository.remove(c.var.identity.userId, id)
+      return c.body(null, 204)
+    })
 }

@@ -8,13 +8,15 @@
 </script>
 
 {#if team.data}
-  <header class="turf p-5 sm:p-8">
-    <h1 class="text-4xl leading-none font-extrabold break-words uppercase italic">
+  <header class="turf flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
+    <h1
+      class="min-w-0 text-3xl leading-none font-extrabold wrap-anywhere uppercase italic sm:text-4xl"
+    >
       {team.data.name}
     </h1>
-    {#if team.data.description}<p class="mt-2">{team.data.description}</p>{/if}
+    {#if team.data.description}<p>{team.data.description}</p>{/if}
 
-    <div class="mt-4 flex flex-wrap gap-4">
+    <div class="flex flex-wrap gap-x-4 empty:hidden">
       {#if team.data.whatsappUrl}
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
         <a class="underline" href={team.data.whatsappUrl} target="_blank" rel="noreferrer external">
